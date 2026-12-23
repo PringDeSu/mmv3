@@ -1,0 +1,100 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import { buildParserFile } from "@lezer/generator";
+import { parse, type Range, type Sentence, type StatementDecl, type Token } from "../../src/syntax/parse.ts";
+
+const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
+const prop = read("../fixtures/valid/prop.mmv3");
+
+const texts = (tokens: Token[]) => tokens.map((token) => token.text);
+const words = (sentence?: Sentence) => sentence && texts(sentence.symbols).join(" ");
+const slice = (source: string, range?: Range) => range && source.slice(range.from, range.to);
+
+function statement(source: string): StatementDecl {
+  const decl = parse(source).decls[0];
+  assert.ok(decl?.kind === "statement");
+  return decl;
+}
+
+test("parser.gen.ts 和 grammar 同步（不同步時執行 npm run grammar）", () => {
+  const { parser } = buildParserFile(read("../../src/syntax/mmv3.grammar"), { typeScript: true });
+  assert.equal(read("../../src/syntax/parser.gen.ts").trim(), parser.trim());
+});
+
+test("完整的範例檔", () => {
+  const { imports, decls, errors } = parse(prop);
+  assert.deepEqual([imports, errors], [[], []]);
+  assert.ok(decls.every((decl) => !decl.hasError));
+  assert.deepEqual(decls.map((decl) => decl.name?.text), [
+    "wff", "setvar", "ph", "ps", "ch", "imp", "all", "ax-mp", "ax-1", "ax-2", "a1i", "id",
+  ]);
+});
+
+test("type 與 symbol", () => {
+  const { decls: [type, variable, symbol] } = parse(
+    String.raw`type wff #0000ff; var wff ph() = "\varphi"; wff imp(wff, wff) = "( $0 \to $1 )";`);
+  assert.ok(type?.kind === "type" && variable?.kind === "symbol" && symbol?.kind === "symbol");
+  assert.equal(type.color?.text, "#0000ff");
+  assert.deepEqual([variable.isVar, variable.type?.text, variable.params], [true, "wff", []]);
+  assert.equal(variable.display?.text, "\\varphi");
+  assert.deepEqual([symbol.isVar, texts(symbol.params)], [false, ["wff", "wff"]]);
+  assert.equal(symbol.display?.text, "( $0 \\to $1 )");
+});
+
+test("theorem 的各個部分", () => {
+  const source = "theorem t(x y) { ph, imp ph ps, } = ps: by { 0: a[ph: (imp ph) ps, x: y]; qed: ax-mp !0 @0; }";
+  const decl = statement(source);
+  assert.equal(decl.isAxiom, false);
+  assert.deepEqual(decl.dvars.map(texts), [["x", "y"]]);
+  assert.deepEqual(decl.hyps.map(words), ["ph", "imp ph ps"]);
+  assert.equal(words(decl.concl), "ps");
+
+  const [first, last] = decl.proof;
+  assert.deepEqual([first?.name?.text, first?.cite?.text, first?.args], ["0", "a", []]);
+  assert.deepEqual(first?.subst.map((entry) => [entry.variable?.text, words(entry.term)]), [["ph", "imp ph ps"], ["x", "y"]]);
+  assert.equal(slice(source, first?.subst[0]?.term), "(imp ph) ps");
+  assert.deepEqual([last?.name?.text, last?.cite?.text, last?.subst], ["qed", "ax-mp", []]);
+  assert.deepEqual(texts(last?.args ?? []), ["!0", "@0"]);
+});
+
+// 舊版 grammar 最多只接受兩組
+test("dvar 可以有任意多組", () => {
+  for (const comma of ["", ","]) {
+    const decl = statement(`axiom a(x y, x z, y z w${comma}) {} = ph;`);
+    assert.equal(decl.hasError, false);
+    assert.deepEqual(decl.dvars.map(texts), [["x", "y"], ["x", "z"], ["y", "z", "w"]]);
+  }
+});
+
+// 舊版會忽略 import
+test("import 帶有位置", () => {
+  const source = "import foo, bar; type wff #0000ff;";
+  const { imports, decls, errors } = parse(source);
+  assert.deepEqual(texts(imports), ["foo", "bar"]);
+  assert.equal(slice(source, imports[1]), "bar");
+  assert.deepEqual([decls.length, errors.length], [1, 0]);
+});
+
+// 舊版會忽略宣告之外的錯誤
+test("宣告之外的錯誤也要回報，且不影響後面的宣告", () => {
+  const source = "type a #000000; $$ type b #000000;";
+  const { decls, errors } = parse(source);
+  assert.deepEqual(decls.map((decl) => [decl.name?.text, decl.hasError]), [["a", false], ["b", false]]);
+  assert.deepEqual(errors.map((error) => slice(source, error)), ["$$"]);
+});
+
+test("宣告裡的錯誤會標在該宣告上", () => {
+  const { decls, errors } = parse("axiom a() {} = ph (ps;\ntype b #000000;");
+  assert.deepEqual(decls.map((decl) => decl.hasError), [true, false]);
+  assert.equal(errors.length, 1);
+});
+
+test("位置是 UTF-16 offset，註解裡可以有中文與 emoji", () => {
+  const source = "// 註解 🎉\r\ntype wff #0000ff;";
+  assert.equal(slice(source, parse(source).decls[0]?.name), "wff");
+});
+
+test("輸入到一半的檔案不會 throw", () => {
+  for (let end = 0; end < prop.length; end++) parse(prop.slice(0, end));
+});

@@ -1,0 +1,33 @@
+// 搬自舊版 App.tsx 的範例
+type wff #0000ff;
+type setvar #ff0000;
+
+var wff ph() = "\varphi";
+var wff ps() = "\psi";
+var wff ch() = "\chi";
+
+wff imp(wff, wff) = "( $0 \rightarrow $1 )";
+wff all(setvar, wff) = "\forall $0 $1";
+
+axiom ax-mp() {
+  ph,
+  imp ph ps,
+} = ps;
+
+axiom ax-1() {} = imp ph (imp ps ph);
+axiom ax-2() {} = imp (imp ph (imp ps ch)) (imp (imp ph ps) (imp ph ch));
+
+theorem a1i() {
+  ph,
+} = imp ps ph: by {
+  0: ax-1[ph: ph, ps: ps];
+  qed: ax-mp !0 @0;
+}
+
+theorem id() {} = imp ph ph: by {
+  0: ax-2[ph: ph, ps: imp ph ph, ch: ph];
+  1: ax-1[ph: ph, ps: imp ph ph];
+  2: ax-mp @1 @0;
+  3: ax-1[ph: ph, ps: ph];
+  qed: ax-mp @3 @2;
+}

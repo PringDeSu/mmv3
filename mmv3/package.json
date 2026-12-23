@@ -7,12 +7,18 @@
     "node": ">=22.18"
   },
   "scripts": {
+    "grammar": "lezer-generator src/syntax/mmv3.grammar --typeScript --noTerms -o src/syntax/parser.gen.ts",
     "typecheck": "tsc -p src/kernel && tsc -p .",
     "test": "node --test 'test/**/*.test.ts'",
     "check": "npm run typecheck && npm test"
   },
   "devDependencies": {
+    "@lezer/generator": "^1.8.1",
     "@types/node": "^26.6.12",
     "typescript": "~6.0.2"
+  },
+  "dependencies": {
+    "@lezer/common": "^1.5.7",
+    "@lezer/lr": "^1.4.14"
   }
 }

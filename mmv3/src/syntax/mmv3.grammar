@@ -1,0 +1,110 @@
+@skip { space | comment }
+@detectDelim
+
+@top Program { ImportDef? Declaration* }
+
+ImportDef { ImportKeyword FileName { identifier } ("," FileName { identifier })* ";" }
+
+Declaration { TypeDef | SymbolDef | AxiomDef | TheoremDef }
+
+TypeDef {
+  TypeKeyword
+  Name { identifier }
+  ColorCode
+  ";"
+}
+
+SymbolDef {
+  VarKeyword?
+  Type { identifier }
+  Name { identifier }
+  "("
+  ( Parameter { identifier } ( "," Parameter { identifier } )* ","? )?
+  ")"
+  "="
+  RawString
+  ";"
+}
+
+AxiomDef {
+  AxiomKeyword
+  statementBody
+  ";"
+}
+
+TheoremDef {
+  TheoremKeyword
+  statementBody
+  ":"
+  ByKeyword
+  "{"
+  ProofLine*
+  "}"
+}
+
+statementBody {
+  Name { identifier }
+  "("
+    ( DvarRule ( "," DvarRule )* ","? )?
+  ")"
+  "{"
+    ( Hypothesis { sentence } ( "," Hypothesis { sentence } )* ","? )?
+  "}"
+  "="
+  Assertion { sentence }
+}
+
+DvarRule {
+  (Var { identifier })+
+}
+
+sentence { sentenceRaw+ }
+sentenceRaw { Symbol { identifier } | sentenceParen }
+sentenceParen { "(" sentence ")" }
+
+ProofLine {
+  Name { identifier }
+  ":"
+  Cite { identifier }
+  (
+  "["
+    (VarTableEntry ( "," VarTableEntry )* ","? )?
+  "]"
+  )?
+  (Arg { ("!" | "@") identifier })*
+  ";"
+}
+
+VarTableEntry {
+  Var { identifier }
+  ":"
+  Replacement { sentence }
+}
+
+
+ImportKeyword { @specialize<identifier, "import"> }
+TypeKeyword { @specialize<identifier, "type"> }
+VarKeyword { @specialize<identifier, "var"> }
+TheoremKeyword { @specialize<identifier, "theorem"> }
+AxiomKeyword { @specialize<identifier, "axiom"> }
+ByKeyword { @specialize<identifier, "by"> }
+
+@tokens {
+  space { @whitespace+ }
+  comment { "//" ![\n]* }
+  
+  identifier { $[0-9A-Za-z-_.]+ }
+
+  ColorCode {
+    "#"
+    $[0-9A-Fa-f]
+    $[0-9A-Fa-f]
+    $[0-9A-Fa-f]
+    $[0-9A-Fa-f]
+    $[0-9A-Fa-f]
+    $[0-9A-Fa-f]
+  }
+
+  RawString { "\"" ![\"]* "\"" }
+}
+
