@@ -1,0 +1,9 @@
+{
+  /* kernel 不可碰 I/O 或外層程式碼：沒有 Node / DOM 型別，也不能 import 這個資料夾以外的檔案 */
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "types": [],
+    "rootDir": "."
+  },
+  "include": ["."]
+}
