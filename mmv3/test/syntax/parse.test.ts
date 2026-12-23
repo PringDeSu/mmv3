@@ -8,7 +8,7 @@ const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf
 const prop = read("../fixtures/valid/prop.mmv3");
 
 const texts = (tokens: Token[]) => tokens.map((token) => token.text);
-const words = (sentence?: Sentence) => sentence && texts(sentence.symbols).join(" ");
+const words = (sentence?: Sentence) => sentence && texts(sentence.tokens).join(" ");
 const slice = (source: string, range?: Range) => range && source.slice(range.from, range.to);
 
 function statement(source: string): StatementDecl {
@@ -52,7 +52,7 @@ test("theorem 的各個部分", () => {
 
   const [first, last] = decl.proof;
   assert.deepEqual([first?.name?.text, first?.cite?.text, first?.args], ["0", "a", []]);
-  assert.deepEqual(first?.subst.map((entry) => [entry.variable?.text, words(entry.term)]), [["ph", "imp ph ps"], ["x", "y"]]);
+  assert.deepEqual(first?.subst.map((entry) => [entry.variable?.text, words(entry.term)]), [["ph", "( imp ph ) ps"], ["x", "y"]]);
   assert.equal(slice(source, first?.subst[0]?.term), "(imp ph) ps");
   assert.deepEqual([last?.name?.text, last?.cite?.text, last?.subst], ["qed", "ax-mp", []]);
   assert.deepEqual(texts(last?.args ?? []), ["!0", "@0"]);

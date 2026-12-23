@@ -14,15 +14,19 @@ export type KernelError =
   | { code: "TERM_ARITY"; sym: Sym; expected: number; actual: number }
   | { code: "TERM_TYPE"; sym: Sym; index: number; expected: Type; actual: Type }
   // proof
+  | SubstError
   | { code: "EMPTY_PROOF" }
   | { code: "CONCLUSION_MISMATCH"; expected: Term; actual: Term }
   | ({ step: number } & StepError);
 
-export type StepError =
-  | { code: "UNKNOWN_STATEMENT"; name: string }
+export type SubstError =
   | { code: "SUBST_MISSING"; variable: Sym }
   | { code: "SUBST_FOREIGN"; variable: Sym }
-  | { code: "SUBST_TYPE"; variable: Sym; expected: Type; actual: Type }
+  | { code: "SUBST_TYPE"; variable: Sym; expected: Type; actual: Type };
+
+export type StepError =
+  | SubstError
+  | { code: "UNKNOWN_STATEMENT"; name: string }
   | { code: "ARG_COUNT"; expected: number; actual: number }
   | { code: "ARG_UNKNOWN"; index: number; arg: number }
   | { code: "ARG_MISMATCH"; index: number; expected: Term; actual: Term }

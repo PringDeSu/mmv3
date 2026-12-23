@@ -15,6 +15,7 @@ Kernel 不解析文字、不做 I/O、不推導省略的 substitution，也不�
 - **Env**：只能新增。Type、Sym、Thm 各自的名稱不可重複；新增失敗時 Env 不變。
 
 Term 只能由 `Env.mkTerm` 建立，相同的 Term 是同一個物件，所以相等就是 `===`。
+`Env.substitute` 讓外層計算 proof 的中間結果，不會新增任何 Thm，`addTheorem` 也不會採用它的結果。
 
 ## 變數
 

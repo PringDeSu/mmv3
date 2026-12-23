@@ -1,5 +1,5 @@
 import { fail, ok, type Result } from "./error.ts";
-import { TermStore, unionVars, type Sym, type Term, type Type } from "./term.ts";
+import { TermStore, unionVars, type Subst, type Sym, type Term, type Type } from "./term.ts";
 import { checkProof, type Statement, type Step, type Thm } from "./verify.ts";
 
 /** 只能新增的 environment。任何一個 add* 失敗時，Env 都維持原狀。 */
@@ -46,6 +46,13 @@ export class Env {
   mkTerm(sym: Sym, children: readonly Term[]): Result<Term> {
     if (!this.#ownsSym(sym)) return fail({ code: "FOREIGN_OBJECT" });
     return this.#terms.make(sym, children);
+  }
+
+  /** 給外層計算 proof 的中間結果用；addTheorem 仍會自己重算一次。 */
+  substitute(term: Term, subst: Subst): Result<Term> {
+    if (!this.#terms.owns(term)) return fail({ code: "FOREIGN_OBJECT" });
+    const error = this.#terms.checkSubst(term.vars, subst);
+    return error ? fail(error) : ok(this.#terms.substitution(subst)(term));
   }
 
   addAxiom(name: string, statement: Statement): Result<Thm> {

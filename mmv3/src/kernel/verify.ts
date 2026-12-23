@@ -36,14 +36,8 @@ export function checkProof(
     if (!cited) return { code: "UNKNOWN_STATEMENT", name: cite };
 
     // 2. σ 涵蓋所有變數，且型別相符
-    for (const variable of cited.vars) {
-      const term = subst.get(variable);
-      if (!term) return { code: "SUBST_MISSING", variable };
-      if (!terms.owns(term)) return { code: "SUBST_FOREIGN", variable };
-      if (term.sym.type !== variable.type) {
-        return { code: "SUBST_TYPE", variable, expected: variable.type, actual: term.sym.type };
-      }
-    }
+    const substError = terms.checkSubst(cited.vars, subst);
+    if (substError) return substError;
     const apply = terms.substitution(subst);
 
     // 3. 代入後的 hypotheses 等於 args 指到的 facts

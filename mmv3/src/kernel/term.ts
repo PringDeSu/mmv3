@@ -1,4 +1,4 @@
-import { fail, ok, type Result } from "./error.ts";
+import { fail, ok, type Result, type SubstError } from "./error.ts";
 
 export interface Type {
   readonly name: string;
@@ -49,9 +49,22 @@ export class TermStore {
     return ok(this.#intern(sym, children));
   }
 
+  /** 檢查 σ 涵蓋 vars，且型別都相符。 */
+  checkSubst(vars: readonly Sym[], subst: Subst): SubstError | undefined {
+    for (const variable of vars) {
+      const term = subst.get(variable);
+      if (!term) return { code: "SUBST_MISSING", variable };
+      if (!this.owns(term)) return { code: "SUBST_FOREIGN", variable };
+      if (term.sym.type !== variable.type) {
+        return { code: "SUBST_TYPE", variable, expected: variable.type, actual: term.sym.type };
+      }
+    }
+    return undefined;
+  }
+
   /**
    * 回傳一個把 σ 套用到 term 的函式，memo 在多次呼叫之間共用。
-   * 前提：σ 涵蓋 term 的所有變數，且型別都相符，因此結果必定是合法的 term。
+   * 前提：term 的所有變數都通過 checkSubst，因此結果必定是合法的 term。
    */
   substitution(subst: Subst): (term: Term) => Term {
     const memo: Map<Term, Term> = new Map();

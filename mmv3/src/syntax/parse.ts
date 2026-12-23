@@ -12,7 +12,7 @@ export interface Token extends Range {
 }
 
 export interface Sentence extends Range {
-  symbols: Token[];           // 括號只是排版，不保留
+  tokens: Token[];            // symbol 和 "("、")"，括號由 grammar 保證成對
 }
 
 // 語法有錯時仍會盡量產生 AST，缺少的部分是 undefined，並且 hasError 為 true。
@@ -137,7 +137,11 @@ function tokens(source: string, node: SyntaxNode, name: string): Token[] {
 }
 
 function sentence(source: string, node: SyntaxNode): Sentence {
-  return { ...rangeOf(node), symbols: tokens(source, node, "Symbol") };
+  const result: Token[] = [];
+  for (let child = node.firstChild; child; child = child.nextSibling) {
+    if (!child.type.isError) result.push(toToken(source, child));
+  }
+  return { ...rangeOf(node), tokens: result };
 }
 
 function optionalSentence(source: string, node: SyntaxNode, name: string): Sentence | undefined {

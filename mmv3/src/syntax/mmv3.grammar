@@ -60,7 +60,7 @@ DvarRule {
 
 sentence { sentenceRaw+ }
 sentenceRaw { Symbol { identifier } | sentenceParen }
-sentenceParen { "(" sentence ")" }
+sentenceParen { OpenParen { "(" } sentence CloseParen { ")" } }
 
 ProofLine {
   Name { identifier }
