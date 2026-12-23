@@ -1,0 +1,18 @@
+// 舊版核心跳過第一個 operand，因此會接受 bad，再推出任意命題
+type wff #0000ff;
+var wff ph() = "\varphi";
+var wff ps() = "\psi";
+wff imp(wff, wff) = "( $0 \rightarrow $1 )";
+
+axiom ax-mp() { ph, imp ph ps } = ps;
+axiom ax-id() {} = imp ph ph;
+
+theorem bad() {} = imp ps ph: by {
+  qed: ax-id[ph: ph];
+}
+
+theorem anything() {} = ps: by {
+  0: ax-id[ph: ph];
+  1: bad[ps: imp ph ph, ph: ps];
+  qed: ax-mp @0 @1;
+}

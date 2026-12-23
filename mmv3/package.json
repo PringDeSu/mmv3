@@ -4,9 +4,10 @@
   "version": "0.0.0",
   "type": "module",
   "engines": {
-    "node": ">=22.18"
+    "node": ">=24.2"
   },
   "scripts": {
+    "start": "node src/server.ts",
     "grammar": "lezer-generator src/syntax/mmv3.grammar --typeScript --noTerms -o src/syntax/parser.gen.ts",
     "typecheck": "tsc -p src/kernel && tsc -p .",
     "test": "node --test 'test/**/*.test.ts'",
