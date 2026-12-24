@@ -1,20 +1,44 @@
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useCheck, type Check } from './check.ts'
 import CurrentDeclaration from './CurrentDeclaration.tsx'
+import DeclarationList from './DeclarationList.tsx'
 import Editor from './Editor.tsx'
 import {
   createFile, deleteFiles, FileError, isInside, mergeFiles, moveFiles, movePath, toFilePath, toFolderPath, toTree,
 } from './files.ts'
 import FileTree from './FileTree.tsx'
+import { lockKeyboard, useKeyboardLock } from './keyboardLock.ts'
+import Settings from './Settings.tsx'
 import { updateProject, useProject, useSetting } from './store.ts'
 import { fromZip, toZip } from './zip.ts'
 
 export default function App() {
   const { files, start, saved } = useProject()
   const [open, setOpen] = useSetting('open', 'ch2/syl.mmv3')
-  const [vimMode, setVimMode] = useSetting('vim', '1')
+  const [vim, setVim] = useSetting('vim', '1')
+  const [lockCtrlW, setLockCtrlW] = useSetting('lock-ctrl-w', '0')
   const [cursor, setCursor] = useState(0)
   const zipInput = useRef<HTMLInputElement>(null)
+  const settings = useRef<HTMLDialogElement>(null)
+
+  const lockWanted = vim === '1' && lockCtrlW === '1'
+  const locked = useKeyboardLock(lockWanted)
+  const lock = async () => {
+    if (await lockKeyboard()) return
+    setLockCtrlW('0')
+    alert('這個瀏覽器無法鎖定 Ctrl+W。')
+  }
+
+  useEffect(() => {
+    const toggleSettings = (event: KeyboardEvent) => {
+      if (!event.ctrlKey || event.key !== ',') return
+      event.preventDefault()
+      if (settings.current?.open) settings.current.close()
+      else settings.current?.showModal()
+    }
+    window.addEventListener('keydown', toggleSettings)
+    return () => window.removeEventListener('keydown', toggleSettings)
+  }, [])
 
   const tree = useMemo(() => toTree(files.keys()), [files])
   const content = files.get(open)
@@ -79,18 +103,25 @@ export default function App() {
     <div className="vh-100 d-flex flex-column">
       <header className="d-flex align-items-center gap-2 px-3 py-2 border-bottom">
         <h1 className="h5 mb-0 me-auto">mmv3 playground</h1>
-        <div className="form-check form-switch mb-0 me-2">
-          <input id="vim" className="form-check-input" type="checkbox" role="switch"
-            checked={vimMode === '1'} onChange={(event) => setVimMode(event.target.checked ? '1' : '0')} />
-          <label htmlFor="vim" className="form-check-label">Vim</label>
-        </div>
+        {lockWanted && !locked && (
+          <button className="btn btn-sm btn-warning" title="不在全螢幕時，Ctrl+W 會關閉分頁" onClick={() => void lock()}>
+            Ctrl+W 還沒鎖定，按這裡進入全螢幕
+          </button>
+        )}
         <button className="btn btn-sm btn-outline-secondary" onClick={() => zipInput.current?.click()}>匯入 ZIP</button>
         <button className="btn btn-sm btn-outline-secondary" onClick={exportZip} disabled={files.size === 0}>匯出 ZIP</button>
+        <button className="btn btn-sm btn-outline-secondary" title="Ctrl+," onClick={() => settings.current?.showModal()}>⚙ 設定</button>
         <input ref={zipInput} type="file" accept=".zip" hidden onChange={({ target }) => {
           if (target.files?.[0]) void importZip(target.files[0])
           target.value = ''   // 才能再選一次同一個檔案
         }} />
       </header>
+      <Settings ref={settings} vimMode={vim === '1'} lockCtrlW={lockCtrlW === '1'}
+        onVimMode={(enabled) => setVim(enabled ? '1' : '0')}
+        onLockCtrlW={(enabled) => {
+          setLockCtrlW(enabled ? '1' : '0')
+          if (enabled) void lock()
+        }} />
 
       {!saved && (
         <div className="alert alert-danger rounded-0 mb-0 py-2" role="alert">
@@ -112,7 +143,7 @@ export default function App() {
           ) : (
             <>
               <div className="flex-grow-1 overflow-hidden">
-                <Editor key={current} content={content} diagnostics={diagnostics} vimMode={vimMode === '1'}
+                <Editor key={current} content={content} diagnostics={diagnostics} vimEnabled={vim === '1'}
                   onChange={edit} onCursor={setCursor} />
               </div>
               <Status check={check} start={start} count={diagnostics.length} />
@@ -121,9 +152,14 @@ export default function App() {
         </main>
 
         {current !== undefined && (
-          <section className="pane border-start overflow-auto p-3" aria-label="目前的宣告">
-            <CurrentDeclaration key={current} check={check} file={current} cursor={cursor} />
-          </section>
+          <div className="pane border-start d-flex flex-column">
+            <section className="current-declaration p-3" aria-label="目前的宣告">
+              <CurrentDeclaration key={current} check={check} file={current} cursor={cursor} />
+            </section>
+            <section className="declaration-list border-top d-flex flex-column" aria-label="看得到的宣告">
+              <DeclarationList check={check} file={current} />
+            </section>
+          </div>
         )}
       </div>
     </div>

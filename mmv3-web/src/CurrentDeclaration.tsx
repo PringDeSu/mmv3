@@ -1,6 +1,7 @@
-import { toJson, type JsonDeclaration, type JsonLine, type JsonStatement, type JsonTerm } from 'mmv3'
+import { toJson, type JsonDeclaration, type JsonLine, type JsonStatement } from 'mmv3'
 import { useMemo, useState } from 'react'
 import { declarationAt, type Check } from './check.ts'
+import { DistinctVariables, Outcome, Term, TypeColor } from './display.tsx'
 import TeX from './TeX.tsx'
 
 interface Props {
@@ -27,20 +28,12 @@ export default function CurrentDeclaration({ check, file, cursor }: Props) {
       <h2 className="h6 d-flex align-items-center gap-2">
         <span className="badge text-bg-secondary">{symbol?.isVar ? 'var' : kind}</span>
         <span className="font-monospace">{name ?? '（還沒有名稱）'}</span>
-        {check && (ok ? <span className="text-success" title="通過">✓</span> : <span className="text-danger" title="沒有通過">✗</span>)}
+        {check && <Outcome ok={ok} />}
       </h2>
       {type && <TypeColor color={type.color} />}
       {symbol && <SymbolDisplay name={name} symbol={symbol} />}
       {statement && <Statement key={name} statement={statement} />}
     </article>
-  )
-}
-
-function TypeColor({ color }: { color: string }) {
-  return (
-    <p className="d-flex align-items-center gap-2 m-0 font-monospace">
-      <span className="color-swatch" style={{ background: color }} />{color}
-    </p>
   )
 }
 
@@ -54,21 +47,13 @@ function SymbolDisplay({ name, symbol }: { name: string | undefined; symbol: Non
 }
 
 function Statement({ statement: { dvars, hyps, concl, proof } }: { statement: JsonStatement }) {
-  const groups = dvars.filter((group) => group.length !== 0)
   // 用名稱當 key，在前面插入一行時，展開的才會是原本那一行。沒有名稱或名稱重複時用編號
   const keys = new Set<string>()
   for (const [i, { name }] of proof.entries()) keys.add(name === null || keys.has(name) ? `#${i}` : name)
   return (
     <>
-      {groups.length !== 0 && (
-        <p className="mb-2">
-          <span className="text-secondary small">必須相異：</span>
-          {groups.map((group, i) => (
-            <span key={i} className="me-3">{group.map(({ latex }, j) => <span key={j}>{j !== 0 && ', '}<TeX latex={latex} /></span>)}</span>
-          ))}
-        </p>
-      )}
-      <table className="statement table table-sm">
+      <DistinctVariables groups={dvars} />
+      <table className="statement table table-sm mt-2">
         <tbody>
           {hyps.map((hyp, i) => <tr key={i}><th>!{i}</th><td /><td><Term term={hyp} /></td></tr>)}
           <tr><th title="結論">⇒</th><td /><td><Term term={concl} /></td></tr>
@@ -103,9 +88,4 @@ function Line({ line: { name, cite, args, subst, result } }: { line: JsonLine })
       </td>
     </tr>
   )
-}
-
-function Term({ term }: { term: JsonTerm | null }) {
-  if (!term) return <span className="text-danger" title="還沒寫完或有錯，原因標在程式碼上">?</span>
-  return <span title={term.text}><TeX latex={term.latex} /></span>
 }

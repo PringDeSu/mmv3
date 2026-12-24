@@ -78,6 +78,29 @@ button.file-name,
   border-radius: var(--bs-border-radius-sm);
 }
 
+/* 右邊的上半部比較大 */
+.current-declaration {
+  flex: 3 1 0;
+  min-height: 0;
+  overflow: auto;
+}
+
+.declaration-list {
+  flex: 2 1 0;
+  min-height: 0;
+}
+
+.declarations td {
+  vertical-align: baseline;
+}
+
+.declarations td:not(:nth-child(3)) {
+  width: 1px;
+  padding-right: 1rem;
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+
 /* 前兩欄只佔需要的寬度，其餘都給公式 */
 .statement :is(th, td:not(:last-child)) {
   width: 1px;
@@ -117,4 +140,22 @@ button.file-name,
   column-gap: 1rem;
   color: var(--bs-secondary-color);
   font-size: 0.8rem;
+}
+
+.settings {
+  width: min(36rem, calc(100vw - 2rem));
+  padding: 0;
+  border: var(--bs-border-width) solid var(--bs-border-color);
+  border-radius: var(--bs-border-radius-lg);
+  background: var(--bs-body-bg);
+  color: var(--bs-body-color);
+  box-shadow: var(--bs-box-shadow-lg);
+}
+
+.settings::backdrop {
+  background: rgb(0 0 0 / 30%);
+}
+
+.setting + .setting {
+  margin-top: 1rem;
 }

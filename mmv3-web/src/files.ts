@@ -6,6 +6,9 @@ export type Files = ReadonlyMap<string, string>
 /** 使用者可以自己修正的問題，message 會直接顯示。 */
 export class FileError extends Error {}
 
+/** 名稱的順序，例如 ch10 排在 ch2 後面。 */
+export const compareNames = new Intl.Collator('en', { numeric: true }).compare
+
 export function toFolderPath(input: string): string {
   const path = normalizePath(input.trim())
   if (path === '' || /^(\/|\.\.(\/|$))/.test(path)) throw new FileError(`不能使用這個路徑：「${input}」`)
@@ -87,11 +90,9 @@ export function toTree(paths: Iterable<string>): Folder {
   }
   for (const path of paths) folderAt(parentOf(path)).files.push({ path, name: path.slice(path.lastIndexOf('/') + 1) })
 
-  // ch10 排在 ch2 後面
-  const { compare } = new Intl.Collator('en', { numeric: true })
   for (const folder of folders.values()) {
-    folder.files.sort((a, b) => compare(a.name, b.name))
-    folder.folders.sort((a, b) => compare(a.name, b.name))
+    folder.files.sort((a, b) => compareNames(a.name, b.name))
+    folder.folders.sort((a, b) => compareNames(a.name, b.name))
   }
   return root
 }

@@ -1,0 +1,85 @@
+import { toJson, type JsonDeclaration } from 'mmv3'
+import { useDeferredValue, useMemo, useRef, useState } from 'react'
+import { searchDeclarations, useLastCheck, visibleDeclarations, type Check } from './check.ts'
+import { DistinctVariables, Outcome, Term, TypeColor } from './display.tsx'
+import TeX from './TeX.tsx'
+
+const STEP = 50               // 公式的排版很慢，所以一次只顯示一部分
+
+interface Props {
+  check: Check | undefined    // undefined 代表還在檢查
+  file: string
+}
+
+/** 目前的檔案看得到的所有宣告。 */
+export default function DeclarationList({ check, file }: Props) {
+  const [query, setQuery] = useState('')
+  const [limit, setLimit] = useState(STEP)
+  const scroller = useRef<HTMLDivElement>(null)
+
+  const last = useLastCheck(check)
+  const visible = useMemo(() => (last ? visibleDeclarations(last.result, file) : []), [last, file])
+  const prefix = useDeferredValue(query.trim())     // 列表晚一點更新，輸入才不會卡住
+  const found = useMemo(() => searchDeclarations(visible, prefix), [visible, prefix])
+  const rows = useMemo(
+    () => (last ? toJson({ ...last.result, declarations: found.slice(0, limit) }).declarations : []),
+    [last, found, limit],
+  )
+
+  return (
+    <>
+      <div className="d-flex align-items-center gap-3 px-3 py-2">
+        <input className="form-control form-control-sm" type="search" placeholder="搜尋名稱的開頭" aria-label="搜尋名稱的開頭"
+          value={query} onChange={(event) => {
+            setQuery(event.target.value)
+            setLimit(STEP)
+            scroller.current?.scrollTo(0, 0)
+          }} />
+        <span className="text-secondary small text-nowrap" role="status">{found.length} 個</span>
+      </div>
+      <div ref={scroller} className={`overflow-auto px-3 ${check ? '' : 'opacity-50'}`} aria-busy={!check}>
+        {rows.length === 0 && last && (
+          <p className="text-secondary">{prefix === '' ? '這個檔案看不到任何宣告' : `沒有以「${prefix}」開頭的名稱`}</p>
+        )}
+        <table className="declarations table table-sm mb-2">
+          <tbody>{rows.map((declaration, i) => <Row key={i} declaration={declaration} checked={check !== undefined} />)}</tbody>
+        </table>
+        {found.length > limit && (
+          <button className="btn btn-sm btn-outline-secondary w-100 mb-2" onClick={() => setLimit(limit + STEP)}>
+            顯示更多（還有 {found.length - limit} 個）
+          </button>
+        )}
+      </div>
+    </>
+  )
+}
+
+function Row({ declaration, checked }: { declaration: JsonDeclaration; checked: boolean }) {
+  const { file, kind, name, ok, type, symbol, statement } = declaration
+  return (
+    <tr>
+      <td className="text-secondary">{symbol?.isVar ? 'var' : kind}</td>
+      <td className="font-monospace" title={file}>{name}</td>
+      <td>
+        {type && <TypeColor color={type.color} />}
+        {symbol && (
+          <>
+            <TeX latex={symbol.latex} />
+            <span className="ms-3 text-secondary small font-monospace">
+              {symbol.type}{symbol.params.length !== 0 && ` (${symbol.params.join(', ')})`}
+            </span>
+          </>
+        )}
+        {statement && (
+          <>
+            {statement.hyps.map((hyp, i) => <span key={i}>{i !== 0 && ', '}<Term term={hyp} /></span>)}
+            {statement.hyps.length !== 0 && <span className="mx-2 text-secondary">⇒</span>}
+            <Term term={statement.concl} />
+            <DistinctVariables groups={statement.dvars} />
+          </>
+        )}
+      </td>
+      <td>{checked && <Outcome ok={ok} />}</td>
+    </tr>
+  )
+}
