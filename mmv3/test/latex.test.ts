@@ -34,6 +34,15 @@ test("term 轉成 LaTeX，只有變數會上色", () => {
   assert.equal(latex("pow x (pow y x)"), `{ ${X} }^{ { ${Y} }^{ ${X} } }`);
 });
 
+test("沒有結果的行，還沒代入的變數是半透明的", () => {
+  const cited = (subst: string) => toJson(check(`${prelude} axiom a() {} = imp ph (imp ps ph); theorem t() {} = ph: by { qed: a${subst}; }`
+    .replace("axiom", 'var wff ps() = "\\psi"; axiom'))).declarations.at(-1)!.statement!.proof[0]!.cited!.concl.latex;
+  const [ph, ps] = ["\\varphi", "\\psi"].map((name) => (color: string) => `\\textcolor{${color}}{${name}}`);
+  assert.equal(cited(""), `( ${ph!("#0000ff66")} \\to ( ${ps!("#0000ff66")} \\to ${ph!("#0000ff66")} ) )`);
+  // 填好的 ps 和還沒填的 ps 是同一個 term，但看起來不同
+  assert.equal(cited("[ph: ps]"), `( ${ps!("#0000ff")} \\to ( ${ps!("#0000ff66")} \\to ${ps!("#0000ff")} ) )`);
+});
+
 test("參數和指令之間一定有空白", () => {
   assert.equal(latex("neg f", 'wff f() = "f";'), "\\neg f");
 });

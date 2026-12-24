@@ -81,8 +81,10 @@ curl http://127.0.0.1:3000/verify -d '{ "source": "type wff #0000ff;" }'
       "proof": [
         { "range": { "from": 40, "to": 65 }, "name": "0", "cite": "ax-1", "args": [],
           "subst": [{ "variable": TERM, "term": TERM }, { "variable": TERM, "term": TERM }],
-          "result": TERM },
-        { "range": { "from": 68, "to": 88 }, "name": "qed", "cite": "ax-mp", "args": ["!0"], "subst": [], "result": null }
+          "cited": null, "checks": [], "result": TERM },
+        { "range": { "from": 68, "to": 88 }, "name": "qed", "cite": "ax-mp", "args": ["!0"],
+          "subst": [{ "variable": TERM, "term": TERM }],
+          "cited": { "hyps": [TERM, TERM], "concl": TERM }, "checks": [{ "status": "ok", "term": TERM }], "result": null }
       ]
     }
   }],
@@ -94,6 +96,9 @@ curl http://127.0.0.1:3000/verify -d '{ "source": "type wff #0000ff;" }'
   分別是原始碼的寫法和 LaTeX。太長時會截斷，以 `…` 和 `\cdots` 表示。LaTeX 的規則見 [docs/display.md](docs/display.md)。
 - 依 `kind` 會有 `type`（`{ color }`）、`symbol`（`{ type, params, isVar, latex }`）或 `statement`。`proof` 是每一行引用的 statement、完整的 substitution（包含自動補上的）和得到的結果。
 - 看不懂或有錯的部分是 `null`。有 `result` 不代表證明正確，要看 `ok`。
+- `result` 是 `null` 的行會說明還缺什麼，還沒打分號時也有：
+  - `cited` 是引用的 statement 代入 `subst` 後的樣子。還沒有代入內容的變數，在 `text` 中前面加上 `?`，在 `latex` 中是半透明的。找不到引用的 statement 時是 `null`。
+  - `checks` 依序是每個 arg 的內容，以及它是否符合對應的 hypothesis：`ok`、`mismatch`（不符合）、`unknown`（沒有這個 arg）、`unproved`（它本身有錯）、`extra`（多出來的）。
 
 - 證明有錯也回 200，請看 `ok`。4xx 代表請求本身有問題；body 上限 1 MiB。
 - `range` 是 UTF-16 offset，和 JavaScript 的字串 index 相同。

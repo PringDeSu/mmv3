@@ -60,11 +60,65 @@ test("有錯的行沒有結果，但不影響其他行", () => {
   assert.deepEqual(statement.proof.map(brief), [
     ["0", "ax-1", "", "ph: ph", null],
     ["1", "ax-1", "", "ph: ph, ps: ps", "imp ph (imp ps ph)"],
-    ["2", "ax-mp", "!0 @0", "", null],
+    ["2", "ax-mp", "!0 @0", "ph: ph", null],
     ["3", "nope", "@1", "", null],
     ["4", "ax-mp", "!0 !0", "ph: ph", null],
     ["qed", "ax-mp", "!0 @1", "ph: ph, ps: imp ps ph", "imp ps ph"],
   ]);
+});
+
+/** 只有一行的證明，hypotheses 是 ph、imp ph ps、ch、foo（有錯），前面還有一行有錯的 @0。 */
+function explain(line: string) {
+  const { statement, codes } = last(`theorem t() { ph, imp ph ps, ch, foo } = ps: by { 0: ax-1; qed: ${line} }`);
+  const { cited, checks, result } = statement.proof[1]!;
+  return {
+    cited: cited && [...cited.hyps, cited.concl].map((term) => term.text),
+    checks: checks.map(({ status, term }) => [status, term && term.text]),
+    result: result && result.text,
+    codes: codes.slice(2),      // 前兩個是 foo 和 @0 的錯誤
+  };
+}
+
+test("沒有結果的行會列出引用的 statement，還沒代入的變數前面有 ?", () => {
+  const cited = (line: string) => explain(line).cited;
+  assert.deepEqual(cited("ax-1;"), ["imp ?ph (imp ?ps ?ph)"]);
+  assert.deepEqual(cited("ax-1[ph: ps];"), ["imp ps (imp ?ps ps)"]);      // 填好的 ps 和還沒填的 ps 不同
+  assert.deepEqual(cited("ax-1[ph: imp ph ps, ps: foo];"), ["imp (imp ph ps) (imp ?ps (imp ph ps))"]);
+  assert.deepEqual(cited("ax-mp;"), ["?ph", "imp ?ph ?ps", "?ps"]);
+  assert.deepEqual(cited("ax-mp !0;"), ["ph", "imp ph ?ps", "?ps"]);
+  assert.deepEqual(cited("nope !0;"), null);
+  // 有結果時不需要說明
+  assert.deepEqual(explain("ax-mp !0 !1;"), { cited: null, checks: [], result: "ps", codes: [] });
+});
+
+test("沒有結果的行會列出每個 arg 是否符合", () => {
+  const checks = (line: string) => {
+    const { checks, codes } = explain(line);
+    return [checks, codes];
+  };
+  assert.deepEqual(checks("ax-mp !0;"), [[["ok", "ph"]], ["ARG_COUNT"]]);
+  assert.deepEqual(checks("ax-mp !0 !1 !2 !9;"),
+    [[["ok", "ph"], ["ok", "imp ph ps"], ["extra", "ch"], ["extra", null]], ["ARG_COUNT", "ARG_UNKNOWN"]]);
+  assert.deepEqual(checks("ax-mp !9 !1;"), [[["unknown", null], ["ok", "imp ph ps"]], ["ARG_UNKNOWN"]]);
+  assert.deepEqual(checks("ax-mp @0 !3;"), [[["unproved", null], ["unproved", null]], []]);
+  assert.deepEqual(checks("ax-mp !2 !1;"), [[["ok", "ch"], ["mismatch", "imp ph ps"]], ["ARG_MISMATCH"]]);
+  // 只回報第一個不符合的。前面已經有錯時不回報，但仍然列出
+  assert.deepEqual(checks("ax-mp[ph: ps] !0 !1;"), [[["mismatch", "ph"], ["mismatch", "imp ph ps"]], ["ARG_MISMATCH"]]);
+  assert.deepEqual(checks("ax-mp[ps: ch] !9 !1;"), [[["unknown", null], ["mismatch", "imp ph ps"]], ["ARG_UNKNOWN"]]);
+  assert.deepEqual(checks("nope !0;"), [[], ["UNKNOWN_STATEMENT"]]);
+});
+
+test("不符合的 arg 不會留下部分的 substitution", () => {
+  // !0 比對到最後的 ch 才發現不符合，這時已經比對過 th: ph 和 ps: ps
+  const { statement } = last(`var wff th() = "\\theta"; axiom two() { imp th (imp ps ps), th } = ps;
+    theorem t() { imp ph (imp ps ch), ch } = ps: by { qed: two !0 !1; }`);
+  const [line] = statement.proof;
+  assert.deepEqual(brief(line!), ["qed", "two", "!0 !1", "th: ch", null]);
+  assert.deepEqual(line!.checks.map(({ status }) => status), ["mismatch", "ok"]);
+});
+
+test("還沒打分號時也有引用的 statement 和每個 arg 的說明", () => {
+  assert.deepEqual(explain("ax-mp !0"), { cited: ["ph", "imp ph ?ps", "?ps"], checks: [["ok", "ph"]], result: null, codes: [] });
 });
 
 test("寫到一半時仍看得到前面幾行，但定理不算成立", () => {
@@ -104,4 +158,13 @@ test("term 指數成長時，JSON 的大小仍有上限", { timeout: 5000 }, () 
   assert.ok(statement.proof.every((line) => line.result!.text.length < 3000 && line.result!.latex.length < 10_000));
   assert.match(statement.proof.at(-1)!.result!.text, /…/);
   assert.match(statement.proof.at(-1)!.result!.latex, /\\cdots/);
+
+  // 有錯的行會多出引用的 statement 和 args
+  const { statement: wrong } = last(`axiom dbl() { ph } = imp ph ph;
+    theorem t() { ph } = ph: by { ${lines.replace("@0", "!0")} qed: ax-mp[ps: ph] @1000 @999; }`);
+  const { cited, checks } = wrong.proof.at(-1)!;
+  assert.deepEqual(checks.map(({ status }) => status), ["ok", "mismatch"]);
+  for (const { text, latex } of [...cited!.hyps, cited!.concl, ...checks.map(({ term }) => term!)]) {
+    assert.ok(text.length < 3000 && latex.length < 10_000);
+  }
 });

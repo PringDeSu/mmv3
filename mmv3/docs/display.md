@@ -28,5 +28,6 @@ wff neg(wff) = "\neg $0";
 ## 輸出
 
 - `CheckResult.notation.term(term, limit)` 把 `Term` 轉成 LaTeX 字串，`notation.symbol(sym)` 以 `\cdot` 代替參數。
+- `notation.term(term, limit, subst)` 顯示代入後的樣子。還沒有代入內容的變數是半透明的，顏色寫成 `#RRGGBB66`。用來顯示寫到一半的證明。
 - Term 展開後可能非常長，所以只輸出前 `limit` 個 symbol（預設 200），其餘以 `\cdots` 代替。
 - 核心只輸出字串，不包含 KaTeX。Display 來自使用者寫的檔案，排版別人的檔案時，KaTeX 的 `trust` 請維持預設的 `false`。

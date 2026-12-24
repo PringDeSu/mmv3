@@ -1,6 +1,6 @@
 import type { CheckResult } from "./check.ts";
 import type { Diagnostic } from "./diagnostic.ts";
-import type { Declaration, LineDetail, StatementDetail } from "./elaborate.ts";
+import type { ArgCheck, Declaration, LineDetail, StatementDetail } from "./elaborate.ts";
 import type { Sym, Term } from "./kernel/index.ts";
 import type { Notation } from "./latex.ts";
 import { show } from "./sentence.ts";
@@ -46,6 +46,12 @@ export interface JsonLine {
   cite: string | null;
   args: string[];
   subst: { variable: JsonTerm; term: JsonTerm }[];
+  /**
+   * 被引用的 statement 代入 subst 後的樣子。還沒有代入內容的變數，在 text 中前面加上 "?"，在 latex 中是半透明的。
+   * cited 和 checks 用來說明為什麼沒有結果，所以有 result 時是 null 和空的。
+   */
+  cited: { hyps: JsonTerm[]; concl: JsonTerm } | null;
+  checks: { status: ArgCheck["status"]; term: JsonTerm | null }[];    // 每個 arg 一個
   result: JsonTerm | null;
 }
 
@@ -72,15 +78,23 @@ function toDeclaration({ type, symbol, statement, ...rest }: Declaration, notati
 
 function toStatement({ dvars, hyps, concl, proof }: StatementDetail, notation: Notation): JsonStatement {
   const variable = (sym: Sym): JsonTerm => ({ text: sym.name, latex: notation.symbol(sym) });
-  const known = (term: Term): JsonTerm => ({ text: show(term, MAX_SYMBOLS), latex: notation.term(term, MAX_SYMBOLS) });
+  const known = (term: Term, pattern?: ReadonlyMap<Sym, Term>): JsonTerm =>
+    ({ text: show(term, MAX_SYMBOLS, pattern), latex: notation.term(term, MAX_SYMBOLS, pattern) });
   const maybe = (term: Term | undefined): JsonTerm | null => (term ? known(term) : null);
-  const line = ({ range, name, cite, args, subst, result }: LineDetail): JsonLine => ({
-    range,
-    name: name ?? null,
-    cite: cite ?? null,
-    args,
-    subst: subst.map(([sym, term]) => ({ variable: variable(sym), term: known(term) })),
-    result: maybe(result),
-  });
+  const line = ({ range, name, cite, args, subst, cited, checks, result }: LineDetail): JsonLine => {
+    const pattern = new Map(subst);
+    return {
+      range,
+      name: name ?? null,
+      cite: cite ?? null,
+      args,
+      subst: subst.map(([sym, term]) => ({ variable: variable(sym), term: known(term) })),
+      cited: cited && !result
+        ? { hyps: cited.hyps.map((hyp) => known(hyp, pattern)), concl: known(cited.concl, pattern) }
+        : null,
+      checks: result ? [] : checks.map(({ status, term }) => ({ status, term: maybe(term) })),
+      result: maybe(result),
+    };
+  };
   return { dvars: dvars.map((group) => group.map(variable)), hyps: hyps.map(maybe), concl: maybe(concl), proof: proof.map(line) };
 }

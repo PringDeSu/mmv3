@@ -3,7 +3,7 @@
 
 export { check, checkProject, type CheckResult, type ReadFile } from "./check.ts";
 export type { Diagnostic } from "./diagnostic.ts";
-export type { Declaration, LineDetail, StatementDetail } from "./elaborate.ts";
+export type { ArgCheck, Declaration, LineDetail, StatementDetail } from "./elaborate.ts";
 export { toJson } from "./json.ts";
 export type { JsonDeclaration, JsonLine, JsonResult, JsonStatement, JsonSymbol, JsonTerm } from "./json.ts";
 export type { Sym, Term, Type } from "./kernel/index.ts";

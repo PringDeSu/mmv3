@@ -109,13 +109,20 @@ export function readSentence(
   return stack.length === 1 && root.content ? root.content.term : incomplete();
 }
 
-/** 以原始碼的寫法顯示 term。展開後可能非常長，所以只顯示前 limit 個 symbol。 */
-export function show(term: Term, limit = 40): string {
+/**
+ * 以原始碼的寫法顯示 term。展開後可能非常長，所以只顯示前 limit 個 symbol。
+ * 有 subst 時顯示代入後的樣子，還沒有代入內容的變數前面加上 "?"。
+ */
+export function show(term: Term, limit = 40, subst?: ReadonlyMap<Sym, Term>): string {
   let left = limit;
-  const go = (t: Term): string => {
-    if (left-- <= 0) return "…";
-    const children = t.children.map((child) => (child.children.length === 0 ? go(child) : `(${go(child)})`));
-    return [t.sym.name, ...children].join(" ");
+  const go = (t: Term, pattern: typeof subst, isChild: boolean): string => {
+    const value = pattern?.get(t.sym);
+    if (value) return go(value, undefined, isChild);
+    const parens = isChild && t.children.length !== 0;
+    if (left-- <= 0) return parens ? "(…)" : "…";
+    const name = pattern && t.sym.isVar ? `?${t.sym.name}` : t.sym.name;
+    const text = [name, ...t.children.map((child) => go(child, pattern, true))].join(" ");
+    return parens ? `(${text})` : text;
   };
-  return go(term);
+  return go(term, subst, false);
 }

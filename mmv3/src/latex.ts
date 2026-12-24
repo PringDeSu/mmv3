@@ -50,14 +50,24 @@ export class Notation {
     return this.#fill(sym, () => "\\cdot");
   }
 
-  /** Term 展開後可能非常長，所以只顯示前 limit 個 symbol，其餘以 "\cdots" 代替。 */
-  term(term: Term, limit = 200): string {
+  /**
+   * Term 展開後可能非常長，所以只顯示前 limit 個 symbol，其餘以 "\cdots" 代替。
+   * 有 subst 時顯示代入後的樣子，還沒有代入內容的變數是半透明的。
+   * 不能先代入再顯示：代入的內容可能含有同一個變數，那樣就分不出哪些還沒代入。
+   */
+  term(term: Term, limit = 200, subst?: ReadonlyMap<Sym, Term>): string {
     let left = limit;
-    const go = (t: Term): string => (left-- <= 0 ? "\\cdots" : this.#fill(t.sym, (index) => go(t.children[index]!)));
-    return go(term);
+    const go = (t: Term, pattern: typeof subst): string => {
+      const value = pattern?.get(t.sym);
+      if (value) return go(value, undefined);
+      if (left-- <= 0) return "\\cdots";
+      return this.#fill(t.sym, (index) => go(t.children[index]!, pattern), pattern && "66");
+    };
+    return go(term, subst);
   }
 
-  #fill(sym: Sym, param: (index: number) => string): string {
+  // alpha 是變數的不透明度，接在 "#RRGGBB" 後面
+  #fill(sym: Sym, param: (index: number) => string, alpha = ""): string {
     let latex = "";
     for (const piece of this.#templates.get(sym) ?? []) {
       const part = typeof piece === "string" ? piece.trimStart() : param(piece);
@@ -66,6 +76,6 @@ export class Notation {
       if (latex !== "" && !latex.endsWith(" ")) latex += " ";
       latex += part;
     }
-    return sym.isVar ? `\\textcolor{${this.color(sym.type)}}{${latex}}` : latex;
+    return sym.isVar ? `\\textcolor{${this.color(sym.type)}${alpha}}{${latex}}` : latex;
   }
 }

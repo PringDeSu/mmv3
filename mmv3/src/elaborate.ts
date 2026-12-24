@@ -33,7 +33,20 @@ export interface LineDetail {
   cite: string | undefined;
   args: string[];             // 例如 "!0"、"@1"
   subst: [Sym, Term][];       // 包含自動補上的。這一行有錯時可能不完整
+  cited: { readonly hyps: readonly Term[]; readonly concl: Term } | undefined;    // 被引用的 statement，還沒代入
+  checks: ArgCheck[];         // 每個 arg 一個。找不到被引用的 statement 時是空的
   result: Term | undefined;
+}
+
+/** 一個 arg 是否符合被引用的 statement 中對應的 hypothesis。 */
+export interface ArgCheck {
+  /**
+   * - unknown：沒有這個 hypothesis 或前面的行
+   * - unproved：有，但它本身有錯，不知道內容
+   * - extra：被引用的 statement 沒有這麼多 hypothesis
+   */
+  status: "ok" | "mismatch" | "unknown" | "unproved" | "extra";
+  term: Term | undefined;     // arg 的內容，不知道時是 undefined
 }
 
 /** 目前的檔案和其他檔案的關係，由呼叫者提供。 */
@@ -221,7 +234,7 @@ export class Elaborator {
     const { cite } = line;
     const cited = cite && this.#findStatement(cite);
     const subst: Map<Sym, Term> = new Map();
-    const step = this.#readStep(line, cited, subst, facts);
+    const { step, checks } = this.#readStep(line, cited, subst, facts);
     const result = step && cited && this.#env.substitute(cited.concl, subst);
     if (result && !result.ok) this.#reportKernel(result.error, line);
     return {
@@ -235,14 +248,19 @@ export class Elaborator {
           const term = subst.get(variable);
           return term ? [[variable, term] as [Sym, Term]] : [];
         }),
+        cited,
+        checks,
         result: result?.ok ? result.value : undefined,
       },
       step: result?.ok ? step : undefined,
     };
   }
 
-  // 把找到的 substitution 放進 subst，有錯時 report 並回傳 undefined
-  #readStep(line: ProofLine, cited: Thm | undefined, subst: Map<Sym, Term>, facts: ReadonlyMap<string, Fact>): Step | undefined {
+  // 把找到的 substitution 放進 subst。有錯時 report，而且沒有 step，但 subst 和 checks 仍會盡量提供，供顯示用
+  #readStep(line: ProofLine, cited: Thm | undefined, subst: Map<Sym, Term>, facts: ReadonlyMap<string, Fact>): {
+    step: Step | undefined;
+    checks: ArgCheck[];
+  } {
     let ok = true;
     const error: Report = (code, range, message) => {
       this.#report(code, range, message);
@@ -269,21 +287,29 @@ export class Elaborator {
       return fact;
     });
 
-    if (!cited) return undefined;
+    if (!cited) return { step: undefined, checks: [] };
     if (args.length !== cited.hyps.length) {
       error("ARG_COUNT", line.cite!, `"${cited.name}" needs ${cited.hyps.length} argument(s), but ${args.length} given`);
     }
-    // 前面有錯時 substitution 可能不完整，再比對只會產生誤導的訊息
-    if (!ok || !args.every((fact) => fact?.term !== undefined)) return undefined;
-
-    for (const [i, hyp] of cited.hyps.entries()) {
-      const mismatch = match(hyp, args[i]!.term!, subst);
-      if (mismatch) {
+    // 前面有錯時 substitution 可能不完整，比對的結果只供顯示，不回報，否則會是誤導的訊息
+    const complete = ok && args.every((fact) => fact?.term !== undefined);
+    const checks = args.map((fact, i): ArgCheck => {
+      const hyp = cited.hyps[i];
+      const term = fact?.term;
+      if (!hyp) return { status: "extra", term };
+      if (!fact) return { status: "unknown", term };
+      if (!term) return { status: "unproved", term };
+      const mismatch = match(hyp, term, subst);
+      if (!mismatch) return { status: "ok", term };
+      // 只回報第一個，後面的可能是由它引起的
+      if (complete && ok) {
         error("ARG_MISMATCH", line.args[i]!,
           `"${line.args[i]!.text}" does not match hypothesis "${show(hyp)}" of "${cited.name}": ${mismatch}`);
-        return undefined;
       }
-    }
+      return { status: "mismatch", term };
+    });
+    if (!complete || !ok) return { step: undefined, checks };
+
     const missing = cited.vars.filter((variable) => !subst.has(variable));
     if (line.rest) {
       for (const variable of missing) {
@@ -292,10 +318,10 @@ export class Elaborator {
       }
     } else if (missing.length !== 0) {
       error("SUBST_MISSING", line.cite!, `missing substitution for ${missing.map((v) => `"${v.name}"`).join(", ")}`);
-      return undefined;
+      return { step: undefined, checks };
     }
 
-    return { cite: cited.name, subst, args: args.map((fact) => fact!.index) };
+    return { step: { cite: cited.name, subst, args: args.map((fact) => fact!.index) }, checks };
   }
 
   #readSentence(sentence: Sentence): Term | undefined {
@@ -333,22 +359,24 @@ export class Elaborator {
   }
 }
 
-/** 用 fact 補上 pattern 中還沒決定的變數。不相符時回傳原因。 */
+/** 用 fact 補上 pattern 中還沒決定的變數。不相符時回傳原因，而且不會改變 subst。 */
 function match(pattern: Term, fact: Term, subst: Map<Sym, Term>): string | undefined {
+  const found: Map<Sym, Term> = new Map();
   const stack: [Term, Term][] = [[pattern, fact]];
   while (stack.length !== 0) {
     const [p, f] = stack.pop()!;
     if (p.sym.isVar) {
-      const bound = subst.get(p.sym);
+      const bound = subst.get(p.sym) ?? found.get(p.sym);
       if (bound && bound !== f) return `variable "${p.sym.name}" stands for "${show(bound)}", but here it would be "${show(f)}"`;
       if (p.sym.type !== f.sym.type) return `"${p.sym.name}" must be ${p.sym.type.name}, but "${show(f)}" is ${f.sym.type.name}`;
-      subst.set(p.sym, f);
+      found.set(p.sym, f);
     } else if (p.sym !== f.sym) {
       return `expected "${show(p)}", but found "${show(f)}"`;
     } else {
       for (let i = p.children.length - 1; i >= 0; i--) stack.push([p.children[i]!, f.children[i]!]);
     }
   }
+  for (const [variable, term] of found) subst.set(variable, term);
   return undefined;
 }
 
