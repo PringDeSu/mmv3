@@ -3,6 +3,7 @@ import { Elaborator, type Declaration, type Scope } from "./elaborate.ts";
 import { normalizePath, resolvePath } from "./path.ts";
 import { parse, type Program, type Range, type Token } from "./syntax/parse.ts";
 
+/** 含有 Term，不能直接 JSON.stringify（共用的子樹展開後可能指數成長），請用 toJson。 */
 export interface CheckResult {
   ok: boolean;                // 所有檔案都沒有任何錯誤
   declarations: Declaration[];

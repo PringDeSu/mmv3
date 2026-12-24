@@ -49,10 +49,25 @@ curl http://127.0.0.1:3000/verify -d '{ "source": "type wff #0000ff;" }'
 ```json
 {
   "ok": false,
-  "declarations": [{ "file": "main.mmv3", "kind": "theorem", "name": "t", "range": { "from": 0, "to": 58 }, "ok": false }],
-  "diagnostics": [{ "file": "main.mmv3", "code": "SUBST_MISSING", "message": "...", "range": { "from": 40, "to": 44 } }]
+  "declarations": [{
+    "file": "main.mmv3", "kind": "theorem", "name": "t", "range": { "from": 0, "to": 90 }, "ok": false,
+    "statement": {
+      "dvars": [], "hyps": ["ph"], "concl": "imp ps ph",
+      "proof": [
+        { "range": { "from": 40, "to": 65 }, "name": "0", "cite": "ax-1", "args": [],
+          "subst": [{ "variable": "ph", "term": "ph" }, { "variable": "ps", "term": "ps" }],
+          "result": "imp ph (imp ps ph)" },
+        { "range": { "from": 68, "to": 88 }, "name": "qed", "cite": "ax-mp", "args": ["!0"], "subst": [], "result": null }
+      ]
+    }
+  }],
+  "diagnostics": [{ "file": "main.mmv3", "code": "ARG_COUNT", "message": "...", "range": { "from": 73, "to": 78 } }]
 }
 ```
+
+- `statement` 只有 axiom 和 theorem 有。`proof` 是每一行引用的 statement、完整的 substitution（包含自動補上的）和得到的結果。
+- 看不懂或有錯的部分是 `null`。有 `result` 不代表證明正確，要看 `ok`。
+- 太長的 term 會以 `…` 截斷。
 
 - 證明有錯也回 200，請看 `ok`。4xx 代表請求本身有問題；body 上限 1 MiB。
 - `range` 是 UTF-16 offset，和 JavaScript 的字串 index 相同。

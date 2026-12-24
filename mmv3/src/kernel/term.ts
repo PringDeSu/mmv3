@@ -17,7 +17,7 @@ export interface Term {
   readonly id: number;
   readonly sym: Sym;
   readonly children: readonly Term[];
-  readonly vars: readonly Sym[];      // 出現過的變數，不重複
+  readonly vars: readonly Sym[];      // 出現過的變數，不重複，依出現順序
 }
 
 export type Subst = ReadonlyMap<Sym, Term>;
@@ -107,7 +107,8 @@ export class TermStore {
 }
 
 export function unionVars(terms: readonly Term[]): readonly Sym[] {
-  const union = new Set(terms.flatMap((term) => term.vars));
+  const union = [...new Set(terms.flatMap((term) => term.vars))];
   // 能沿用 child 的陣列就沿用，省記憶體
-  return terms.find((term) => term.vars.length === union.size)?.vars ?? Object.freeze([...union]);
+  const same = terms.find(({ vars }) => vars.length === union.length && vars.every((v, i) => v === union[i]));
+  return same?.vars ?? Object.freeze(union);
 }

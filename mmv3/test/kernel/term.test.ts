@@ -9,10 +9,10 @@ test("相同的 term 是同一個物件", () => {
   assert.notEqual(t("imp ph ps"), t("imp ph ch"));
 });
 
-test("vars 收集所有變數且不重複", () => {
+test("vars 依出現順序收集所有變數且不重複", () => {
   const { t, sym } = setup();
-  assert.deepEqual(new Set(t("imp all x ph imp ps ph").vars), new Set([sym("x"), sym("ph"), sym("ps")]));
-  assert.equal(t("imp all x ph imp ps ph").vars.length, 3);
+  assert.deepEqual(t("imp all x ph imp ps ph").vars, [sym("x"), sym("ph"), sym("ps")]);
+  assert.deepEqual(t("imp ph imp ps ph").vars, [sym("ph"), sym("ps")]);
 });
 
 test("mkTerm 檢查參數數量與型別", () => {

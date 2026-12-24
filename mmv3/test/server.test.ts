@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
 import { check } from "../src/check.ts";
+import { toJson } from "../src/json.ts";
 import { createVerifyServer, MAX_BODY } from "../src/server.ts";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
@@ -20,7 +21,7 @@ after(() => {
 
 const post = (body: string | Uint8Array<ArrayBuffer>) => fetch(`${base}/verify`, { method: "POST", body });
 
-test("通過與沒通過的檔案都回 200，內容和 check() 相同", async () => {
+test("通過與沒通過的檔案都回 200，內容和 toJson(check()) 相同", async () => {
   for (const [path, ok] of [["fixtures/valid/prop.mmv3", true], ["fixtures/invalid/first-operand.mmv3", false]] as const) {
     const source = read(path);
     const response = await post(JSON.stringify({ source }));
@@ -28,7 +29,7 @@ test("通過與沒通過的檔案都回 200，內容和 check() 相同", async (
     assert.match(response.headers.get("content-type") ?? "", /^application\/json/);
     const result = await response.json() as { ok: boolean };
     assert.equal(result.ok, ok);
-    assert.deepEqual(result, JSON.parse(JSON.stringify(check(source))));
+    assert.deepEqual(result, JSON.parse(JSON.stringify(toJson(check(source)))));
   }
 });
 

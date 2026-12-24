@@ -9,6 +9,27 @@ export interface Declaration {
   name?: string;
   range: Range;
   ok: boolean;                // theorem 為 true 時，代表 kernel 已接受它的證明
+  statement?: StatementDetail;    // 只有 axiom 和 theorem 有
+}
+
+/**
+ * Statement 的內容，供顯示用。看不懂的部分是 undefined，原因在 diagnostics。
+ * 這是 elaborator 算出來的，有內容不代表證明正確，要看 Declaration.ok。
+ */
+export interface StatementDetail {
+  dvars: Sym[][];             // 依原始碼的分組
+  hyps: (Term | undefined)[];
+  concl: Term | undefined;
+  proof: LineDetail[];        // axiom 一定是空的
+}
+
+export interface LineDetail {
+  range: Range;
+  name: string | undefined;
+  cite: string | undefined;
+  args: string[];             // 例如 "!0"、"@1"
+  subst: [Sym, Term][];       // 包含自動補上的。這一行有錯時可能不完整
+  result: Term | undefined;
 }
 
 /** 目前的檔案和其他檔案的關係，由呼叫者提供。 */
@@ -22,6 +43,13 @@ export interface Scope {
 interface Fact {
   index: number;
   term: Term | undefined;
+}
+
+interface StatementReading {
+  detail: StatementDetail;
+  // 有錯時是 undefined
+  pairs: [Sym, Sym][] | undefined;
+  steps: Step[] | undefined;
 }
 
 /**
@@ -54,28 +82,29 @@ export class Elaborator {
   #declare(decl: Decl): Declaration {
     const kind = decl.kind !== "statement" ? decl.kind : decl.isAxiom ? "axiom" : "theorem";
     const before = this.#diagnostics.length;
-    // 有語法錯誤的宣告可能缺了東西，不能當真；錯誤已由 parser 回報
-    const complete = !decl.hasError && this.#add(decl);
+    const reading = decl.kind === "statement" ? this.#readStatement(decl) : undefined;
+    let complete = false;
+    if (decl.hasError) {
+      // 可能缺了東西，所以內容只供顯示：不加入 Env，也不回報由此而來的錯誤。語法錯誤本身由 parser 回報
+      this.#diagnostics.length = before;
+    } else {
+      complete = decl.kind === "type" ? this.#addType(decl)
+        : decl.kind === "symbol" ? this.#addSymbol(decl)
+        : this.#addStatement(decl, reading!);
+    }
     const ok = complete && this.#diagnostics.length === before;
     if (decl.name) {
       if (complete) this.#origin[decl.kind].set(decl.name.text, this.#file);
       else this.#broken.add(`${decl.kind} ${decl.name.text}`);
     }
-    return { file: this.#file, kind, name: decl.name?.text, range: { from: decl.from, to: decl.to }, ok };
+    return { file: this.#file, kind, name: decl.name?.text, range: { from: decl.from, to: decl.to }, ok, statement: reading?.detail };
   }
 
   readonly #report: Report = (code, { from, to }, message) => {
     this.#diagnostics.push({ file: this.#file, code, message, range: { from, to } });
   };
 
-  // 回傳是否已加入 Env
-  #add(decl: Decl): boolean {
-    switch (decl.kind) {
-      case "type": return this.#addType(decl);
-      case "symbol": return this.#addSymbol(decl);
-      case "statement": return this.#addStatement(decl);
-    }
-  }
+  // 以下三個 add 回傳是否已加入 Env
 
   #addType({ name }: TypeDecl): boolean {
     if (!name) return false;
@@ -99,20 +128,15 @@ export class Elaborator {
     return result.ok;
   }
 
-  #addStatement(decl: StatementDecl): boolean {
+  #addStatement(decl: StatementDecl, { detail, pairs, steps }: StatementReading): boolean {
     const { name } = decl;
-    if (!name || !decl.concl) return false;
-    const dvars = this.#readDvars(decl.dvars);
-    const hyps = decl.hyps.map((hyp) => this.#readSentence(hyp));
-    const concl = this.#readSentence(decl.concl);
-    // 即使敘述有錯也繼續看 proof，一次回報所有問題
-    const proof = decl.isAxiom ? [] : this.#readProof(name, hyps, decl.proof);
-    if (!dvars || !concl || !proof || !hyps.every((hyp) => hyp !== undefined)) return false;
+    const { hyps, concl } = detail;
+    if (!name || !pairs || !concl || !steps || !hyps.every((hyp) => hyp !== undefined)) return false;
 
-    const statement: Statement = { hyps, concl, dvars };
+    const statement: Statement = { hyps, concl, dvars: pairs };
     const result = decl.isAxiom
       ? this.#env.addAxiom(name.text, statement)
-      : this.#env.addTheorem(name.text, statement, proof);
+      : this.#env.addTheorem(name.text, statement, steps);
     if (!result.ok) {
       const { error } = result;
       const line = "step" in error ? decl.proof[error.step] : decl.proof[decl.proof.length - 1];
@@ -121,11 +145,21 @@ export class Elaborator {
     return result.ok;
   }
 
+  // 即使敘述有錯也繼續看 proof，一次回報所有問題
+  #readStatement(decl: StatementDecl): StatementReading {
+    const { groups, pairs } = this.#readDvars(decl.dvars);
+    const hyps = decl.hyps.map((hyp) => this.#readSentence(hyp));
+    const concl = decl.concl && this.#readSentence(decl.concl);
+    const { lines, steps } = decl.isAxiom ? { lines: [], steps: [] } : this.#readProof(decl, hyps);
+    return { detail: { dvars: groups, hyps, concl, proof: lines }, pairs, steps };
+  }
+
   // 把每組 "x y z" 展開成變數對
-  #readDvars(groups: readonly Token[][]): [Sym, Sym][] | undefined {
+  #readDvars(source: readonly Token[][]): { groups: Sym[][]; pairs: [Sym, Sym][] | undefined } {
+    const groups: Sym[][] = [];
     const pairs: [Sym, Sym][] = [];
     let ok = true;
-    for (const group of groups) {
+    for (const group of source) {
       const seen: Set<Sym> = new Set();
       for (const token of group) {
         const sym = this.#findSymbol(token);
@@ -138,17 +172,20 @@ export class Elaborator {
         for (const other of seen) pairs.push([other, sym]);
         seen.add(sym);
       }
+      groups.push([...seen]);
     }
-    return ok ? pairs : undefined;
+    return { groups, pairs: ok ? pairs : undefined };
   }
 
-  #readProof(name: Token, hyps: readonly (Term | undefined)[], lines: readonly ProofLine[]): Step[] | undefined {
+  #readProof(decl: StatementDecl, hyps: readonly (Term | undefined)[]): { lines: LineDetail[]; steps: Step[] | undefined } {
     const facts: Map<string, Fact> = new Map(hyps.map((term, index) => [`!${index}`, { index, term }]));
+    const lines: LineDetail[] = [];
     const steps: Step[] = [];
     let ok = true;
-    for (const [i, line] of lines.entries()) {
-      const result = this.#readLine(line, facts);
-      if (result) steps.push(result.step);
+    for (const [i, line] of decl.proof.entries()) {
+      const { detail, step } = this.#readLine(line, facts);
+      lines.push(detail);
+      if (step) steps.push(step);
       else ok = false;
       if (!line.name) continue;
       const tag = `@${line.name.text}`;
@@ -156,23 +193,45 @@ export class Elaborator {
         this.#report("DUPLICATE_TAG", line.name, `proof line "${line.name.text}" already exists`);
         ok = false;
       } else {
-        facts.set(tag, { index: hyps.length + i, term: result?.term });
+        facts.set(tag, { index: hyps.length + i, term: detail.result });
       }
     }
     // 最後一行就是結論，而且必須叫 qed
-    const last = lines[lines.length - 1];
+    const last = decl.proof[decl.proof.length - 1];
     if (last?.name?.text !== "qed") {
-      this.#report("QED_MISSING", last?.name ?? name, 'the last proof line must be named "qed"');
+      this.#report("QED_MISSING", last?.name ?? decl.name ?? decl, 'the last proof line must be named "qed"');
       ok = false;
     }
-    return ok ? steps : undefined;
+    return { lines, steps: ok ? steps : undefined };
   }
 
   // 補上省略的 substitution，並算出這一行的結果供後面的行使用
-  #readLine(line: ProofLine, facts: ReadonlyMap<string, Fact>): { step: Step; term: Term } | undefined {
+  #readLine(line: ProofLine, facts: ReadonlyMap<string, Fact>): { detail: LineDetail; step: Step | undefined } {
     const { cite } = line;
-    if (!cite) return undefined;
+    const cited = cite && this.#findStatement(cite);
     const subst: Map<Sym, Term> = new Map();
+    const step = this.#readStep(line, cited, subst, facts);
+    const result = step && cited && this.#env.substitute(cited.concl, subst);
+    if (result && !result.ok) this.#reportKernel(result.error, line);
+    return {
+      detail: {
+        range: { from: line.from, to: line.to },
+        name: line.name?.text,
+        cite: cite?.text,
+        args: line.args.map((arg) => arg.text),
+        // 依變數在被引用的 statement 中出現的順序
+        subst: (cited?.vars ?? []).flatMap((variable) => {
+          const term = subst.get(variable);
+          return term ? [[variable, term] as [Sym, Term]] : [];
+        }),
+        result: result?.ok ? result.value : undefined,
+      },
+      step: result?.ok ? step : undefined,
+    };
+  }
+
+  // 把找到的 substitution 放進 subst，有錯時 report 並回傳 undefined
+  #readStep(line: ProofLine, cited: Thm | undefined, subst: Map<Sym, Term>, facts: ReadonlyMap<string, Fact>): Step | undefined {
     let ok = true;
     const error: Report = (code, range, message) => {
       this.#report(code, range, message);
@@ -199,10 +258,9 @@ export class Elaborator {
       return fact;
     });
 
-    const cited = this.#findStatement(cite);
     if (!cited) return undefined;
     if (args.length !== cited.hyps.length) {
-      error("ARG_COUNT", cite, `"${cited.name}" needs ${cited.hyps.length} argument(s), but ${args.length} given`);
+      error("ARG_COUNT", line.cite!, `"${cited.name}" needs ${cited.hyps.length} argument(s), but ${args.length} given`);
     }
     // 前面有錯時 substitution 可能不完整，再比對只會產生誤導的訊息
     if (!ok || !args.every((fact) => fact?.term !== undefined)) return undefined;
@@ -217,16 +275,11 @@ export class Elaborator {
     }
     const missing = cited.vars.filter((variable) => !subst.has(variable));
     if (missing.length !== 0) {
-      error("SUBST_MISSING", cite, `missing substitution for ${missing.map((v) => `"${v.name}"`).join(", ")}`);
+      error("SUBST_MISSING", line.cite!, `missing substitution for ${missing.map((v) => `"${v.name}"`).join(", ")}`);
       return undefined;
     }
 
-    const result = this.#env.substitute(cited.concl, subst);
-    if (!result.ok) {
-      this.#reportKernel(result.error, line);
-      return undefined;
-    }
-    return { step: { cite: cited.name, subst, args: args.map((fact) => fact!.index) }, term: result.value };
+    return { cite: cited.name, subst, args: args.map((fact) => fact!.index) };
   }
 
   #readSentence(sentence: Sentence): Term | undefined {

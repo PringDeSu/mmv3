@@ -79,6 +79,10 @@ export function readSentence(
   for (const token of sentence.tokens) {
     const top = stack[stack.length - 1]!;
     if (token.text === ")") {
+      if (stack.length === 1) {     // 只會發生在有語法錯誤的宣告
+        report("TERM_EXTRA", token, 'unexpected ")"');
+        return undefined;
+      }
       if (top.kind === "app" || !top.content) return incomplete();
       stack.pop();
       if (!deliver({ term: top.content.term, range: { from: top.range.from, to: token.to } })) return undefined;

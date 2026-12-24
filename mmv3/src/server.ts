@@ -1,5 +1,6 @@
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import { check, checkProject, type CheckResult } from "./check.ts";
+import { toJson } from "./json.ts";
 import { normalizePath } from "./path.ts";
 
 export const MAX_BODY = 1024 * 1024;
@@ -11,7 +12,7 @@ interface Reply {
 }
 
 /**
- * POST /verify  →  200 CheckResult
+ * POST /verify  →  200 JsonResult
  *   { "source": "..." }                                 單一檔案
  *   { "entry": "a.mmv3", "files": { "a.mmv3": "..." } }   多個檔案，只會從 files 裡找，不會讀硬碟
  *
@@ -43,7 +44,7 @@ async function handle(req: IncomingMessage): Promise<Reply> {
   if (!result) {
     return { status: 400, body: { error: 'body must be JSON like { "source": "..." } or { "entry": "a.mmv3", "files": { "a.mmv3": "..." } }' } };
   }
-  return { status: 200, body: result };
+  return { status: 200, body: toJson(result) };
 }
 
 // 超過上限時回傳 undefined。仍會讀完再回應（但不保存），否則對方可能收不到 413。
