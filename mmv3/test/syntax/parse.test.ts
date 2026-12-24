@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { buildParserFile } from "@lezer/generator";
 import { parse, type Range, type Sentence, type StatementDecl, type Token } from "../../src/syntax/parse.ts";
+import { parser } from "../../src/syntax/parser.gen.ts";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 const prop = read("../fixtures/valid/prop.mmv3");
@@ -18,8 +19,8 @@ function statement(source: string): StatementDecl {
 }
 
 test("parser.gen.ts 和 grammar 同步（不同步時執行 npm run grammar）", () => {
-  const { parser } = buildParserFile(read("../../src/syntax/mmv3.grammar"), { typeScript: true });
-  assert.equal(read("../../src/syntax/parser.gen.ts").trim(), parser.trim());
+  const generated = buildParserFile(read("../../src/syntax/mmv3.grammar"), { typeScript: true });
+  assert.equal(read("../../src/syntax/parser.gen.ts").trim(), generated.parser.trim());
 });
 
 test("完整的範例檔", () => {
@@ -101,6 +102,25 @@ test("宣告裡的錯誤會標在該宣告上", () => {
 test("位置是 UTF-16 offset，註解裡可以有中文與 emoji", () => {
   const source = "// 註解 🎉\r\ntype wff #0000ff;";
   assert.equal(slice(source, parse(source).decls[0]?.name), "wff");
+});
+
+test("註解可以出現在任何地方，不影響內容", () => {
+  const source = `import "./a.mmv3", // 為了 ph
+    "./b.mmv3";
+    axiom a(x // 變數
+      y) { imp ph // 前提 (
+      ps } = ( ph // 結論 )
+      );`;
+  const { imports, decls: [decl], errors } = parse(source);
+  assert.ok(decl?.kind === "statement");
+  assert.deepEqual([texts(imports), errors, decl.hasError], [["./a.mmv3", "./b.mmv3"], [], false]);
+  assert.deepEqual(decl.dvars.map(texts), [["x", "y"]]);
+  assert.deepEqual([decl.hyps.map(words), words(decl.concl)], [["imp ph ps"], "( ph )"]);
+
+  // 編輯器靠語法樹替註解上色
+  const comments: string[] = [];
+  parser.parse(source).iterate({ enter: (node) => { if (node.name === "Comment") comments.push(slice(source, node)!); } });
+  assert.deepEqual(comments, ["// 為了 ph", "// 變數", "// 前提 (", "// 結論 )"]);
 });
 
 test("輸入到一半的檔案不會 throw", () => {

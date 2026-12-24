@@ -145,7 +145,8 @@ function tokens(source: string, node: SyntaxNode, name: string): Token[] {
 function sentence(source: string, node: SyntaxNode): Sentence {
   const result: Token[] = [];
   for (let child = node.firstChild; child; child = child.nextSibling) {
-    if (!child.type.isError) result.push(toToken(source, child));
+    // 句子中間可能有註解，語法有錯時還會有 error node
+    if (!child.type.isError && child.name !== "Comment") result.push(toToken(source, child));
   }
   return { ...rangeOf(node), tokens: result };
 }

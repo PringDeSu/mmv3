@@ -1,4 +1,4 @@
-@skip { space | comment }
+@skip { space | Comment }
 @detectDelim
 
 // 章節檔只能有 include，普通檔不能有。混用時由 check.ts 回報，訊息比語法錯誤清楚
@@ -95,7 +95,7 @@ ByKeyword { @specialize<identifier, "by"> }
 
 @tokens {
   space { @whitespace+ }
-  comment { "//" ![\n]* }
+  Comment { "//" ![\n]* }
   
   identifier { $[0-9A-Za-z-_.]+ }
 
