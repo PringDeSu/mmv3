@@ -21,7 +21,7 @@ export default function CurrentDeclaration({ check, file, cursor }: Props) {
   const [shown, setShown] = useState(latest)
   if (check && shown !== latest) setShown(latest)
 
-  if (!shown) return <p className="m-0 text-secondary">{check ? '這個檔案裡沒有宣告' : '檢查中…'}</p>
+  if (!shown) return <p className="m-0 text-body-secondary">{check ? '這個檔案裡沒有宣告' : '檢查中…'}</p>
   const { kind, name, ok, type, symbol, statement } = shown
   return (
     <article className={check ? '' : 'opacity-50'} aria-busy={!check}>

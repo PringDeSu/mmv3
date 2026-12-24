@@ -10,11 +10,14 @@ import FileTree from './FileTree.tsx'
 import { lockKeyboard, useKeyboardLock } from './keyboardLock.ts'
 import Settings from './Settings.tsx'
 import { updateProject, useProject, useSetting } from './store.ts'
+import { useDarkMode } from './theme.ts'
 import { fromZip, toZip } from './zip.ts'
 
 export default function App() {
   const { files, start, saved } = useProject()
   const [open, setOpen] = useSetting('open', 'ch2/syl.mmv3')
+  const [theme, setTheme] = useSetting('theme', 'system')
+  const dark = useDarkMode(theme)
   const [vim, setVim] = useSetting('vim', '1')
   const [lockCtrlW, setLockCtrlW] = useSetting('lock-ctrl-w', '0')
   const [cursor, setCursor] = useState(0)
@@ -116,7 +119,8 @@ export default function App() {
           target.value = ''   // 才能再選一次同一個檔案
         }} />
       </header>
-      <Settings ref={settings} vimMode={vim === '1'} lockCtrlW={lockCtrlW === '1'}
+      <Settings ref={settings} theme={theme} vimMode={vim === '1'} lockCtrlW={lockCtrlW === '1'}
+        onTheme={setTheme}
         onVimMode={(enabled) => setVim(enabled ? '1' : '0')}
         onLockCtrlW={(enabled) => {
           setLockCtrlW(enabled ? '1' : '0')
@@ -139,11 +143,11 @@ export default function App() {
 
         <main className="pane d-flex flex-column">
           {current === undefined || content === undefined ? (
-            <p className="m-auto text-secondary">從左邊選擇或新增檔案</p>
+            <p className="m-auto text-body-secondary">從左邊選擇或新增檔案</p>
           ) : (
             <>
               <div className="flex-grow-1 overflow-hidden">
-                <Editor key={current} content={content} diagnostics={diagnostics} vimEnabled={vim === '1'}
+                <Editor key={current} content={content} diagnostics={diagnostics} dark={dark} vimEnabled={vim === '1'}
                   onChange={edit} onCursor={setCursor} />
               </div>
               <Status check={check} start={start} count={diagnostics.length} />
@@ -170,12 +174,12 @@ function Status({ check, start, count }: { check: Check | undefined; start: stri
   const total = check?.result.diagnostics.length
   return (
     <footer className="d-flex gap-3 px-3 py-1 border-top small" role="status">
-      {!check ? <span className="text-secondary">檢查中…</span> : (
+      {!check ? <span className="text-body-secondary">檢查中…</span> : (
         <>
           {check.result.ok
             ? <span className="text-success">✓ 沒有錯誤</span>
             : <span className="text-danger">✗ {total} 個錯誤，這個檔案有 {count} 個</span>}
-          <span className="text-secondary">
+          <span className="text-body-secondary">
             從 {check.entry} 開始檢查{start !== undefined && check.entry !== start && `（起點 ${start} 沒有用到這個檔案）`}
           </span>
         </>

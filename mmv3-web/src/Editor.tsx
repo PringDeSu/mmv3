@@ -18,6 +18,7 @@ const basicSetup = { lineNumbers: false, foldGutter: false, autocompletion: fals
 interface Props {
   content: string
   diagnostics: readonly Diagnostic[]
+  dark: boolean
   vimEnabled: boolean
   // 以下兩個必須固定，改變時整個編輯器會重新設定
   onChange: (content: string) => void
@@ -25,7 +26,7 @@ interface Props {
 }
 
 /** 換檔案時要用 key 重新建立，否則復原（undo）會回到前一個檔案的內容。 */
-export default function Editor({ content, diagnostics, vimEnabled, onChange, onCursor }: Props) {
+export default function Editor({ content, diagnostics, dark, vimEnabled, onChange, onCursor }: Props) {
   const [view, setView] = useState<EditorView>()
 
   const extensions = useMemo(() => [
@@ -52,6 +53,7 @@ export default function Editor({ content, diagnostics, vimEnabled, onChange, onC
     <CodeMirror
       className="h-100"
       height="100%"
+      theme={dark ? 'dark' : 'light'}
       value={content}
       extensions={extensions}
       basicSetup={basicSetup}

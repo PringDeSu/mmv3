@@ -35,11 +35,11 @@ export default function DeclarationList({ check, file }: Props) {
             setLimit(STEP)
             scroller.current?.scrollTo(0, 0)
           }} />
-        <span className="text-secondary small text-nowrap" role="status">{found.length} 個</span>
+        <span className="text-body-secondary small text-nowrap" role="status">{found.length} 個</span>
       </div>
       <div ref={scroller} className={`overflow-auto px-3 ${check ? '' : 'opacity-50'}`} aria-busy={!check}>
         {rows.length === 0 && last && (
-          <p className="text-secondary">{prefix === '' ? '這個檔案看不到任何宣告' : `沒有以「${prefix}」開頭的名稱`}</p>
+          <p className="text-body-secondary">{prefix === '' ? '這個檔案看不到任何宣告' : `沒有以「${prefix}」開頭的名稱`}</p>
         )}
         <table className="declarations table table-sm mb-2">
           <tbody>{rows.map((declaration, i) => <Row key={i} declaration={declaration} checked={check !== undefined} />)}</tbody>
@@ -58,14 +58,14 @@ function Row({ declaration, checked }: { declaration: JsonDeclaration; checked: 
   const { file, kind, name, ok, type, symbol, statement } = declaration
   return (
     <tr>
-      <td className="text-secondary">{symbol?.isVar ? 'var' : kind}</td>
+      <td className="text-body-secondary">{symbol?.isVar ? 'var' : kind}</td>
       <td className="font-monospace" title={file}>{name}</td>
       <td>
         {type && <TypeColor color={type.color} />}
         {symbol && (
           <>
             <TeX latex={symbol.latex} />
-            <span className="ms-3 text-secondary small font-monospace">
+            <span className="ms-3 text-body-secondary small font-monospace">
               {symbol.type}{symbol.params.length !== 0 && ` (${symbol.params.join(', ')})`}
             </span>
           </>
@@ -73,7 +73,7 @@ function Row({ declaration, checked }: { declaration: JsonDeclaration; checked: 
         {statement && (
           <>
             {statement.hyps.map((hyp, i) => <span key={i}>{i !== 0 && ', '}<Term term={hyp} /></span>)}
-            {statement.hyps.length !== 0 && <span className="mx-2 text-secondary">⇒</span>}
+            {statement.hyps.length !== 0 && <span className="mx-2 text-body-secondary">⇒</span>}
             <Term term={statement.concl} />
             <DistinctVariables groups={statement.dvars} />
           </>

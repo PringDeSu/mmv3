@@ -13,7 +13,7 @@ export function DistinctVariables({ groups }: { groups: JsonTerm[][] }) {
   if (shown.length === 0) return null
   return (
     <div>
-      <span className="text-secondary small">必須相異：</span>
+      <span className="text-body-secondary small">必須相異：</span>
       {shown.map((group, i) => (
         <span key={i} className="me-3">{group.map(({ latex }, j) => <span key={j}>{j !== 0 && ', '}<TeX latex={latex} /></span>)}</span>
       ))}

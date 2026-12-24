@@ -159,3 +159,25 @@ button.file-name,
 .setting + .setting {
   margin-top: 1rem;
 }
+
+/* 公式的顏色來自檔案，見 TeX.tsx。檔案裡的顏色通常是為白色背景選的，所以深色時把太暗的調亮 */
+.tex [style*="--color"] {
+  color: var(--color);
+}
+
+[data-bs-theme="dark"] .tex [style*="--color"] {
+  color: oklch(from var(--color) max(l, 0.72) c h);
+}
+
+/* Bootstrap 的這幾個顏色不會跟著主題改變，在深色背景上太暗 */
+[data-bs-theme="dark"] .text-success {
+  color: var(--bs-success-text-emphasis) !important;
+}
+
+[data-bs-theme="dark"] .text-danger {
+  color: var(--bs-danger-text-emphasis) !important;
+}
+
+[data-bs-theme="dark"] .btn-outline-secondary {
+  --bs-btn-color: var(--bs-secondary-color);
+}
