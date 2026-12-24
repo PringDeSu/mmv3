@@ -1,0 +1,3 @@
+import "./base.mmv3", "./missing.mmv3";
+axiom a() {} = ps;
+axiom b() {} = ph;

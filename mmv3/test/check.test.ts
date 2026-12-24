@@ -112,10 +112,9 @@ test("distinct variables", () => {
   assert.deepEqual(errors(`${prelude} axiom a(x x, y imp) {} = ph;`), [["DVAR_SAME", "x"], ["DVAR_NOT_VAR", "imp"]]);
 });
 
-test("語法錯誤與 import", () => {
+test("語法錯誤", () => {
   assert.deepEqual(errors("$$"), [["SYNTAX_ERROR", "$$"]]);
   assert.deepEqual(errors("theorem t() {} = imp ph ph: by { qed: id[ph: ph] }"), [["SYNTAX_ERROR", ""]]);
-  assert.deepEqual(check("import foo;").diagnostics.map((d) => [d.code, d.range]), [["IMPORT_UNSUPPORTED", { from: 7, to: 10 }]]);
 });
 
 test("隨意刪掉一個 token 都不會 throw，而且沒通過的宣告一定有對應的錯誤", () => {

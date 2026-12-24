@@ -1,0 +1,2 @@
+type wff #0000ff; var wff ps() = "\psi";
+        var wfff ph() = "\varphi";

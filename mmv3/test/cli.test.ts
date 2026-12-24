@@ -27,6 +27,26 @@ test("沒通過的檔案會列出行號與欄號", () => {
   ]);
 });
 
+test("import 其他檔案，錯誤標在各自的檔案", () => {
+  const main = "test/fixtures/valid/project/main.mmv3";
+  assert.deepEqual(run(`./${main}`), { status: 0, stdout: `./${main}: ok (2 theorems from 3 axioms)\n`, stderr: "" });
+
+  const broken = "test/fixtures/invalid/project";
+  const { status, stdout } = run(`${broken}/main.mmv3`);
+  assert.equal(status, 1);
+  assert.deepEqual(stdout.trimEnd().split("\n"), [
+    `${broken}/base.mmv3:2:13: UNKNOWN_TYPE: unknown type "wfff"`,
+    `${broken}/main.mmv3:1:24: FILE_NOT_FOUND: cannot read "${broken}/missing.mmv3"`,
+    `${broken}/main.mmv3:3:16: UNKNOWN_SYMBOL: symbol "ph" has errors and cannot be used`,
+    `${broken}/main.mmv3: failed (3 errors)`,
+  ]);
+});
+
+test("章節檔", () => {
+  const book = "test/fixtures/valid/book/book.mmv3";
+  assert.deepEqual(run(book), { status: 0, stdout: `${book}: ok (4 theorems from 3 axioms)\n`, stderr: "" });
+});
+
 test("用法錯誤與讀不到的檔案", () => {
   assert.equal(run().status, 2);
   const { status, stdout, stderr } = run("nope.mmv3", invalid);

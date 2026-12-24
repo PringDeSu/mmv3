@@ -1,9 +1,12 @@
 @skip { space | comment }
 @detectDelim
 
-@top Program { ImportDef? Declaration* }
+// 章節檔只能有 include，普通檔不能有。混用時由 check.ts 回報，訊息比語法錯誤清楚
+@top Program { (IncludeDef | ImportDef)* Declaration* }
 
-ImportDef { ImportKeyword FileName { identifier } ("," FileName { identifier })* ";" }
+IncludeDef { IncludeKeyword RawString ("," RawString)* ","? ";" }
+
+ImportDef { ImportKeyword RawString ("," RawString)* ","? ";" }
 
 Declaration { TypeDef | SymbolDef | AxiomDef | TheoremDef }
 
@@ -82,6 +85,7 @@ VarTableEntry {
 }
 
 
+IncludeKeyword { @specialize<identifier, "include"> }
 ImportKeyword { @specialize<identifier, "import"> }
 TypeKeyword { @specialize<identifier, "type"> }
 VarKeyword { @specialize<identifier, "var"> }

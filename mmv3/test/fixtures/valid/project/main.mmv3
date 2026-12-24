@@ -1,0 +1,6 @@
+import "./base.mmv3", "./lib/a1i.mmv3";
+
+theorem a2i() { imp ph (imp ps ch) } = imp (imp ph ps) (imp ph ch): by {
+  0: ax-2[ph: ph, ps: ps, ch: ch];
+  qed: ax-mp !0 @0;
+}

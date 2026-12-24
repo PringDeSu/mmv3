@@ -58,7 +58,8 @@ export interface SubstEntry extends Range {
 export type Decl = TypeDecl | SymbolDecl | StatementDecl;
 
 export interface Program {
-  imports: Token[];
+  includes: Token[];          // 路徑，不含引號。不是空的就是章節檔
+  imports: Token[];           // 同上
   decls: Decl[];
   errors: Range[];            // 整份檔案的語法錯誤，包含宣告之外的
 }
@@ -67,13 +68,18 @@ export function parse(source: string): Program {
   const tree = parser.parse(source);
   const top = tree.topNode;
   return {
-    imports: top.getChildren("ImportDef").flatMap((node) => tokens(source, node, "FileName")),
+    includes: paths(source, top, "IncludeDef"),
+    imports: paths(source, top, "ImportDef"),
     decls: top.getChildren("Declaration").flatMap((node) => {
       const child = node.firstChild;
       return (child && parseDecl(source, child)) ?? [];
     }),
     errors: collectErrors(tree),
   };
+}
+
+function paths(source: string, top: SyntaxNode, name: string): Token[] {
+  return top.getChildren(name).flatMap((node) => node.getChildren("RawString").map((raw) => unquote(source, raw)));
 }
 
 function parseDecl(source: string, node: SyntaxNode): Decl | undefined {
@@ -151,7 +157,11 @@ function optionalSentence(source: string, node: SyntaxNode, name: string): Sente
 
 function displayString(source: string, node: SyntaxNode): Token | undefined {
   const raw = node.getChild("RawString");
-  return raw ? toToken(source, { from: raw.from + 1, to: raw.to - 1 }) : undefined;
+  return raw ? unquote(source, raw) : undefined;
+}
+
+function unquote(source: string, { from, to }: Range): Token {
+  return toToken(source, { from: from + 1, to: to - 1 });
 }
 
 function hasError(node: SyntaxNode): boolean {

@@ -69,11 +69,19 @@ test("dvar 可以有任意多組", () => {
 
 // 舊版會忽略 import
 test("import 帶有位置", () => {
-  const source = "import foo, bar; type wff #0000ff;";
+  const source = 'import "./foo.mmv3", "../b/bar.mmv3"; import "./baz.mmv3"; type wff #0000ff;';
   const { imports, decls, errors } = parse(source);
-  assert.deepEqual(texts(imports), ["foo", "bar"]);
-  assert.equal(slice(source, imports[1]), "bar");
+  assert.deepEqual(texts(imports), ["./foo.mmv3", "../b/bar.mmv3", "./baz.mmv3"]);
+  assert.equal(slice(source, imports[1]), "../b/bar.mmv3");
   assert.deepEqual([decls.length, errors.length], [1, 0]);
+});
+
+test("include 帶有位置", () => {
+  const source = 'include "./a.mmv3", "./b/chapter.mmv3",; include "./c.mmv3"; // 註解';
+  const { includes, imports, decls, errors } = parse(source);
+  assert.deepEqual(texts(includes), ["./a.mmv3", "./b/chapter.mmv3", "./c.mmv3"]);
+  assert.equal(slice(source, includes[1]), "./b/chapter.mmv3");
+  assert.deepEqual([imports, decls, errors], [[], [], []]);
 });
 
 // 舊版會忽略宣告之外的錯誤

@@ -4,20 +4,18 @@ import { readSentence, show } from "./sentence.ts";
 import type { Decl, ProofLine, Range, Sentence, StatementDecl, SymbolDecl, Token, TypeDecl } from "./syntax/parse.ts";
 
 export interface Declaration {
+  file: string;
   kind: "type" | "symbol" | "axiom" | "theorem";
   name?: string;
   range: Range;
   ok: boolean;                // theorem 為 true 時，代表 kernel 已接受它的證明
 }
 
-/**
- * 依序把宣告轉成 kernel 物件並加入 Env。
- * 這一層不受信任：它可以猜錯或漏報，但定理是否成立只由 kernel 決定。
- */
-export function elaborate(decls: readonly Decl[]): { declarations: Declaration[]; diagnostics: Diagnostic[] } {
-  const elaborator = new Elaborator();
-  const declarations = decls.map((decl) => elaborator.declare(decl));
-  return { declarations, diagnostics: elaborator.diagnostics };
+/** 目前的檔案和其他檔案的關係，由呼叫者提供。 */
+export interface Scope {
+  isVisible(file: string): boolean;
+  /** 名稱最後會宣告在哪個檔案，只影響錯誤訊息。 */
+  declaredIn(kind: Decl["kind"], name: string): string | undefined;
 }
 
 // proof 裡可以被引用的一行。term 是 undefined 代表那一行有錯，錯誤已經回報過。
@@ -26,23 +24,48 @@ interface Fact {
   term: Term | undefined;
 }
 
-class Elaborator {
-  readonly diagnostics: Diagnostic[] = [];
+/**
+ * 依序把宣告轉成 kernel 物件並加入 Env，所有檔案共用同一個 Env。
+ * 這一層不受信任：它可以猜錯或漏報，但定理是否成立只由 kernel 決定。
+ */
+export class Elaborator {
   readonly #env = new Env();
+  // 每個名稱宣告在哪個檔案
+  readonly #origin = { type: new Map<string, string>(), symbol: new Map<string, string>(), statement: new Map<string, string>() };
   readonly #broken: Set<string> = new Set();    // 宣告有錯、沒進 Env 的名稱，只影響錯誤訊息
 
-  declare(decl: Decl): Declaration {
+  // 目前的檔案
+  #file = "";
+  #scope: Scope = { isVisible: () => true, declaredIn: () => undefined };
+  #diagnostics: Diagnostic[] = [];
+
+  /** 處理一個檔案。它依賴的檔案要先處理完。 */
+  elaborate(file: string, decls: readonly Decl[], scope: Scope): {
+    declarations: Declaration[];
+    diagnostics: Diagnostic[];
+  } {
+    this.#file = file;
+    this.#scope = scope;
+    this.#diagnostics = [];
+    const declarations = decls.map((decl) => this.#declare(decl));
+    return { declarations, diagnostics: this.#diagnostics };
+  }
+
+  #declare(decl: Decl): Declaration {
     const kind = decl.kind !== "statement" ? decl.kind : decl.isAxiom ? "axiom" : "theorem";
-    const before = this.diagnostics.length;
+    const before = this.#diagnostics.length;
     // 有語法錯誤的宣告可能缺了東西，不能當真；錯誤已由 parser 回報
     const complete = !decl.hasError && this.#add(decl);
-    const ok = complete && this.diagnostics.length === before;
-    if (!complete && decl.name) this.#broken.add(`${decl.kind} ${decl.name.text}`);
-    return { kind, name: decl.name?.text, range: { from: decl.from, to: decl.to }, ok };
+    const ok = complete && this.#diagnostics.length === before;
+    if (decl.name) {
+      if (complete) this.#origin[decl.kind].set(decl.name.text, this.#file);
+      else this.#broken.add(`${decl.kind} ${decl.name.text}`);
+    }
+    return { file: this.#file, kind, name: decl.name?.text, range: { from: decl.from, to: decl.to }, ok };
   }
 
   readonly #report: Report = (code, { from, to }, message) => {
-    this.diagnostics.push({ code, message, range: { from, to } });
+    this.#diagnostics.push({ file: this.#file, code, message, range: { from, to } });
   };
 
   // 回傳是否已加入 Env
@@ -57,7 +80,7 @@ class Elaborator {
   #addType({ name }: TypeDecl): boolean {
     if (!name) return false;
     const result = this.#env.addType(name.text);
-    if (!result.ok) this.#reportKernel(result.error, name);
+    if (!result.ok) this.#reportKernel(result.error, name, "type");
     return result.ok;
   }
 
@@ -66,7 +89,7 @@ class Elaborator {
     const [symType, ...paramTypes] = [type, ...params].map((token) => this.#findType(token));
     if (!symType || !paramTypes.every((t) => t !== undefined)) return false;
     const result = this.#env.addSymbol(name.text, symType, paramTypes, isVar);
-    if (!result.ok) this.#reportKernel(result.error, name);
+    if (!result.ok) this.#reportKernel(result.error, name, "symbol");
     // display 只影響顯示，寫錯不妨礙後面使用這個 symbol
     for (const part of display.text.split(/\s+/)) {
       if (part.startsWith("$") && !(/^\$\d+$/.test(part) && Number(part.slice(1)) < params.length)) {
@@ -211,25 +234,33 @@ class Elaborator {
   }
 
   #findType(token: Token): Type | undefined {
-    return this.#env.findType(token.text) ?? this.#unknown("type", token);
+    return this.#visible("type", token, this.#env.findType(token.text));
   }
 
   #findSymbol(token: Token): Sym | undefined {
-    return this.#env.findSymbol(token.text) ?? this.#unknown("symbol", token);
+    return this.#visible("symbol", token, this.#env.findSymbol(token.text));
   }
 
   #findStatement(token: Token): Thm | undefined {
-    return this.#env.findStatement(token.text) ?? this.#unknown("statement", token);
+    return this.#visible("statement", token, this.#env.findStatement(token.text));
   }
 
-  #unknown(kind: Decl["kind"], token: Token): undefined {
-    this.#report(`UNKNOWN_${kind.toUpperCase()}`, token, this.#broken.has(`${kind} ${token.text}`)
-      ? `${kind} "${token.text}" has errors and cannot be used`
+  // found 必須存在，而且宣告在看得到的檔案裡
+  #visible<T>(kind: Decl["kind"], token: Token, found: T | undefined): T | undefined {
+    const origin = this.#origin[kind].get(token.text);
+    if (found !== undefined && origin !== undefined && (origin === this.#file || this.#scope.isVisible(origin))) return found;
+    const later = this.#scope.declaredIn(kind, token.text);
+    this.#report(`UNKNOWN_${kind.toUpperCase()}`, token,
+      origin !== undefined ? `${kind} "${token.text}" is declared in "${origin}", which this file does not import`
+      : this.#broken.has(`${kind} ${token.text}`) ? `${kind} "${token.text}" has errors and cannot be used`
+      : later !== undefined ? `${kind} "${token.text}" cannot be used before its declaration in "${later}"`
       : `unknown ${kind} "${token.text}"`);
+    return undefined;
   }
 
-  #reportKernel(error: KernelError, range: Range): void {
-    this.#report(error.code, range, describe(error));
+  #reportKernel(error: KernelError, range: Range, kind: Decl["kind"] = "statement"): void {
+    const origin = error.code === "DUPLICATE_NAME" ? this.#origin[kind].get(error.name) : undefined;
+    this.#report(error.code, range, describe(error) + (origin !== undefined && origin !== this.#file ? ` in "${origin}"` : ""));
   }
 }
 

@@ -1,28 +1,185 @@
 import type { Diagnostic } from "./diagnostic.ts";
-import { elaborate, type Declaration } from "./elaborate.ts";
-import { parse } from "./syntax/parse.ts";
+import { Elaborator, type Declaration, type Scope } from "./elaborate.ts";
+import { normalizePath, resolvePath } from "./path.ts";
+import { parse, type Program, type Range, type Token } from "./syntax/parse.ts";
 
 export interface CheckResult {
-  ok: boolean;                // 整份檔案沒有任何錯誤
+  ok: boolean;                // 所有檔案都沒有任何錯誤
   declarations: Declaration[];
-  diagnostics: Diagnostic[];  // 依位置排序
+  diagnostics: Diagnostic[];  // 章節檔在最前，接著依檔案檢查的順序；同一個檔案內依位置排序
 }
 
-/** 驗證一份 .mmv3 原始碼。任何輸入都不會 throw，問題一律放在 diagnostics。 */
+/** 讀取正規化後的路徑，讀不到時回傳 undefined。 */
+export type ReadFile = (path: string) => string | undefined;
+
+/** 驗證單獨一份原始碼，不能使用其他檔案。任何輸入都不會 throw，問題一律放在 diagnostics。 */
 export function check(source: string): CheckResult {
-  const program = parse(source);
-  const { declarations, diagnostics } = elaborate(program.decls);
-  for (const { from, to } of program.errors) {
-    const found = source.slice(from, Math.min(to, from + 40));
-    diagnostics.push({
-      code: "SYNTAX_ERROR",
-      message: found ? `unexpected "${found}"` : "something is missing here",
-      range: { from, to },
-    });
+  const entry = "main.mmv3";
+  return checkProject(entry, (path) => (path === entry ? source : undefined));
+}
+
+/**
+ * 驗證 entry 和它用到的所有檔案。entry 可以是普通檔或章節檔，規則見 docs/import.md。
+ * 只有讀不到 entry 時會 throw，其餘問題一律放在 diagnostics。
+ */
+export function checkProject(entry: string, read: ReadFile): CheckResult {
+  const load = (path: string): File | undefined => {
+    const source = read(path);
+    return source === undefined ? undefined : new File(path, source);
+  };
+  const root = load(normalizePath(entry));
+  if (!root) throw new Error(`cannot read "${normalizePath(entry)}"`);
+
+  const { chapters, listed } = expand(root, load);
+  const diagnostics = chapters.flatMap((chapter) => chapter.sortedDiagnostics());
+  const declarations: Declaration[] = [];
+  const elaborator = new Elaborator();
+  const declaredIn = indexNames(listed);
+
+  const dependencies: Map<string, string[]> = new Map();    // 已經開始處理的檔案，和它依賴的檔案
+  const done: Set<string> = new Set();
+  let previous: string | undefined;
+
+  // 依章節的順序處理；章節等於替每個檔案自動 import 它的前一個檔案
+  for (const start of listed.values()) {
+    dependencies.set(start.path, previous === undefined ? [] : [previous]);
+    previous = start.path;
+
+    // 用 stack 而不是遞迴，避免很長的 import 鏈造成 stack overflow
+    const stack = [{ file: start, next: 0 }];
+    while (stack.length !== 0) {
+      const top = stack[stack.length - 1]!;
+      const { file } = top;
+      const token = file.program.imports[top.next++];
+      if (token) {
+        const target = file.resolve(token);
+        if (target === undefined) continue;
+        if (dependencies.has(target) && !done.has(target)) {
+          file.report("IMPORT_CYCLE", token, `import cycle: "${target}" already depends on this file`);
+          continue;
+        }
+        if (listed.has(target) && !done.has(target)) {
+          file.report("IMPORT_ORDER", token, `"${target}" comes after "${start.path}" in the chapter order`);
+          continue;
+        }
+        if (!done.has(target)) {
+          const imported = load(target);
+          if (!imported) {
+            file.report("FILE_NOT_FOUND", token, `cannot read "${target}"`);
+            continue;
+          }
+          if (imported.isChapter) {
+            file.report("IMPORT_CHAPTER", token, `"${target}" is a chapter file and can only be included by another chapter file`);
+            continue;
+          }
+          dependencies.set(target, []);
+          stack.push({ file: imported, next: 0 });
+        }
+        dependencies.get(file.path)!.push(target);
+        continue;
+      }
+
+      // import 的檔案都處理完了，輪到這個檔案自己
+      stack.pop();
+      done.add(file.path);
+      // 章節裡的檔案看得到之前處理過的所有檔案；其他檔案只看得到自己 import 的
+      const isVisible = file === start ? () => true : reachable(file.path, dependencies);
+      const result = elaborator.elaborate(file.path, file.program.decls, { isVisible, declaredIn });
+      file.diagnostics.push(...result.diagnostics);
+      for (const item of file.sortedDiagnostics()) diagnostics.push(item);
+      for (const item of result.declarations) declarations.push(item);
+    }
   }
-  for (const { from, to, text } of program.imports) {
-    diagnostics.push({ code: "IMPORT_UNSUPPORTED", message: `import is not supported yet: "${text}"`, range: { from, to } });
-  }
-  diagnostics.sort((a, b) => a.range.from - b.range.from);
   return { ok: diagnostics.length === 0, declarations, diagnostics };
+}
+
+class File {
+  readonly path: string;
+  readonly program: Program;
+  readonly diagnostics: Diagnostic[] = [];
+
+  constructor(path: string, source: string) {
+    this.path = path;
+    this.program = parse(source);
+    for (const range of this.program.errors) {
+      const found = source.slice(range.from, Math.min(range.to, range.from + 40));
+      this.report("SYNTAX_ERROR", range, found ? `unexpected "${found}"` : "something is missing here");
+    }
+    const { imports, decls } = this.program;
+    const extra = imports[0] ?? decls[0]?.name ?? decls[0];
+    if (this.isChapter && extra) this.report("CHAPTER_CONTENT", extra, "a chapter file can only contain include");
+  }
+
+  get isChapter(): boolean {
+    return this.program.includes.length !== 0;
+  }
+
+  report(code: string, { from, to }: Range, message: string): void {
+    this.diagnostics.push({ file: this.path, code, message, range: { from, to } });
+  }
+
+  // 解析 import 或 include 的路徑，不合法時 report 並回傳 undefined
+  resolve(token: Token): string | undefined {
+    const target = resolvePath(this.path, token.text);
+    if (target === undefined) this.report("PATH_INVALID", token, `path must start with "./" or "../": "${token.text}"`);
+    return target;
+  }
+
+  sortedDiagnostics(): Diagnostic[] {
+    return this.diagnostics.sort((a, b) => a.range.from - b.range.from);
+  }
+}
+
+/** 把章節樹展開成有順序的普通檔。root 是普通檔時，結果就只有它自己。 */
+function expand(root: File, load: (path: string) => File | undefined): { chapters: File[]; listed: Map<string, File> } {
+  const chapters: Map<string, File> = new Map();
+  const listed: Map<string, File> = new Map();
+  const pending: { from: File; token: Token }[] = [];
+
+  const add = (file: File) => {
+    (file.isChapter ? chapters : listed).set(file.path, file);
+    // 反過來放，pop 時才會依書寫順序，而且先走完巢狀的章節
+    for (const token of file.program.includes.toReversed()) pending.push({ from: file, token });
+  };
+
+  add(root);
+  while (pending.length !== 0) {
+    const { from, token } = pending.pop()!;
+    const target = from.resolve(token);
+    if (target === undefined) continue;
+    if (chapters.has(target) || listed.has(target)) {
+      from.report("INCLUDE_DUPLICATE", token, `"${target}" is already included`);
+      continue;
+    }
+    const file = load(target);
+    if (file) add(file);
+    else from.report("FILE_NOT_FOUND", token, `cannot read "${target}"`);
+  }
+  return { chapters: [...chapters.values()], listed };
+}
+
+/** 查某個名稱宣告在章節的哪個檔案，用來說明「還沒宣告就使用」的錯誤。 */
+function indexNames(listed: ReadonlyMap<string, File>): Scope["declaredIn"] {
+  let index: Map<string, string> | undefined;       // 真的有錯誤時才建立
+  return (kind, name) => {
+    index ??= new Map([...listed.values()].flatMap(({ path, program }) =>
+      program.decls.map((decl) => [`${decl.kind} ${decl.name?.text}`, path] as const)));
+    return index.get(`${kind} ${name}`);
+  };
+}
+
+/**
+ * 從 path 看得到哪些檔案：自己，以及直接或間接依賴的。
+ * 否則一個檔案漏寫 import 時，會不會通過要看別的檔案有沒有剛好先載入。
+ */
+function reachable(path: string, dependencies: ReadonlyMap<string, readonly string[]>): Scope["isVisible"] {
+  let visible: Set<string> | undefined;             // 用到別的檔案的名稱時才計算
+  return (file) => {
+    if (!visible) {
+      visible = new Set([path]);
+      // Set 在走訪途中加入的元素也會被走訪到
+      for (const seen of visible) for (const target of dependencies.get(seen) ?? []) visible.add(target);
+    }
+    return visible.has(file);
+  };
 }

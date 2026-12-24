@@ -1,5 +1,6 @@
 import { createServer, type IncomingMessage, type Server } from "node:http";
-import { check } from "./check.ts";
+import { check, checkProject, type CheckResult } from "./check.ts";
+import { normalizePath } from "./path.ts";
 
 export const MAX_BODY = 1024 * 1024;
 
@@ -10,7 +11,9 @@ interface Reply {
 }
 
 /**
- * POST /verify  { "source": "..." }  →  200 CheckResult
+ * POST /verify  →  200 CheckResult
+ *   { "source": "..." }                                 單一檔案
+ *   { "entry": "a.mmv3", "files": { "a.mmv3": "..." } }   多個檔案，只會從 files 裡找，不會讀硬碟
  *
  * 證明有錯也是 200，看 body 的 ok；4xx 只代表請求本身有問題。
  * 驗證在 main thread 執行，沒有時間與記憶體上限，因此只適合給本機使用。
@@ -36,9 +39,11 @@ async function handle(req: IncomingMessage): Promise<Reply> {
 
   const body = await readBody(req);
   if (!body) return { status: 413, body: { error: `body must be at most ${MAX_BODY} bytes` } };
-  const source = readSource(body);
-  if (source === undefined) return { status: 400, body: { error: 'body must be JSON like { "source": "..." }' } };
-  return { status: 200, body: check(source) };
+  const result = verify(parseJson(body));
+  if (!result) {
+    return { status: 400, body: { error: 'body must be JSON like { "source": "..." } or { "entry": "a.mmv3", "files": { "a.mmv3": "..." } }' } };
+  }
+  return { status: 200, body: result };
 }
 
 // 超過上限時回傳 undefined。仍會讀完再回應（但不保存），否則對方可能收不到 413。
@@ -52,14 +57,26 @@ async function readBody(req: IncomingMessage): Promise<Buffer | undefined> {
   return size <= MAX_BODY ? Buffer.concat(chunks) : undefined;
 }
 
-function readSource(body: Buffer): string | undefined {
+function parseJson(body: Buffer): unknown {
   try {
-    const data: unknown = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(body));
-    if (typeof data === "object" && data !== null && "source" in data && typeof data.source === "string") return data.source;
+    return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(body));
   } catch {
-    // 不是合法的 UTF-8 或 JSON
+    return undefined;         // 不是合法的 UTF-8 或 JSON
   }
-  return undefined;
+}
+
+// 格式不對時回傳 undefined
+function verify(request: unknown): CheckResult | undefined {
+  if (typeof request !== "object" || request === null) return undefined;
+  if ("source" in request) return typeof request.source === "string" ? check(request.source) : undefined;
+
+  if (!("entry" in request && "files" in request)) return undefined;
+  const { entry, files } = request;
+  if (typeof entry !== "string" || typeof files !== "object" || files === null) return undefined;
+  const sources: Map<string, unknown> = new Map(Object.entries(files));
+  if (!sources.has(normalizePath(entry))) return undefined;
+  if (![...sources.values()].every((source) => typeof source === "string")) return undefined;
+  return checkProject(entry, (path) => sources.get(path) as string | undefined);
 }
 
 if (import.meta.main) {

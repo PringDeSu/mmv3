@@ -32,8 +32,28 @@ test("通過與沒通過的檔案都回 200，內容和 check() 相同", async (
   }
 });
 
+test("多個檔案一起送出", async () => {
+  const files = {
+    "main.mmv3": 'import "./lib/base.mmv3"; axiom a() {} = ph;',
+    "lib/base.mmv3": 'type wff #000000; var wff ph() = "p";',
+  };
+  const response = await post(JSON.stringify({ entry: "./main.mmv3", files }));
+  assert.equal(response.status, 200);
+  assert.equal((await response.json() as { ok: boolean }).ok, true);
+});
+
+test("import 不會讀到 server 硬碟上的檔案", async () => {
+  const files = { "test/main.mmv3": 'import "./fixtures/valid/prop.mmv3", "../../../../../../../../etc/passwd";' };
+  const { diagnostics } = await (await post(JSON.stringify({ entry: "test/main.mmv3", files }))).json() as { diagnostics: { code: string }[] };
+  assert.deepEqual(diagnostics.map((d) => d.code), ["FILE_NOT_FOUND", "FILE_NOT_FOUND"]);
+});
+
 test("請求格式不對回 400", async () => {
-  const bodies = ["", "{", "null", "[]", '"source"', "{}", '{ "source": 1 }', Uint8Array.of(0x22, 0xff, 0x22)];
+  const bodies = [
+    "", "{", "null", "[]", '"source"', "{}", '{ "source": 1 }', Uint8Array.of(0x22, 0xff, 0x22),
+    '{ "entry": "a" }', '{ "entry": "a", "files": null }', '{ "entry": "a", "files": {} }', '{ "entry": 1, "files": { "1": "" } }',
+    '{ "entry": "a", "files": { "a": "", "b": 1 } }', '{ "entry": "toString", "files": {} }',
+  ];
   for (const body of bodies) assert.equal((await post(body)).status, 400);
 });
 

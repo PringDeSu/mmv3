@@ -1,0 +1,3 @@
+// 從這個檔案開始檢查：node src/cli.ts test/fixtures/valid/book/book.mmv3
+include "./base.mmv3";
+include "./ch1/chapter.mmv3", "./ch2/chapter.mmv3";
