@@ -1,0 +1,101 @@
+import { normalizePath } from 'mmv3'
+
+/** 路徑（正規化後，例如 ch1/a1i.mmv3）→ 內容。資料夾只是路徑的一部分，所以沒有空資料夾。 */
+export type Files = ReadonlyMap<string, string>
+
+/** 使用者可以自己修正的問題，message 會直接顯示。 */
+export class FileError extends Error {}
+
+export function toFolderPath(input: string): string {
+  const path = normalizePath(input.trim())
+  if (path === '' || /^(\/|\.\.(\/|$))/.test(path)) throw new FileError(`不能使用這個路徑：「${input}」`)
+  // include 和 import 的路徑寫在 "…" 裡，沒有跳脫字元
+  if (path.includes('"')) throw new FileError('路徑裡不能有 "')
+  return path
+}
+
+/** 沒有寫 .mmv3 時會補上。 */
+export function toFilePath(input: string): string {
+  if (/(^|\/)\s*$/.test(input)) throw new FileError('請輸入檔名')
+  const path = toFolderPath(input)
+  return path.endsWith('.mmv3') ? path : `${path}.mmv3`
+}
+
+/** target 是檔案時只有它自己，是資料夾時包含裡面的所有檔案。 */
+export function isInside(path: string, target: string): boolean {
+  return path === target || path.startsWith(`${target}/`)
+}
+
+/** 把 from 移到 to 之後，path 的新路徑。 */
+export function movePath(path: string, from: string, to: string): string {
+  return isInside(path, from) ? to + path.slice(from.length) : path
+}
+
+export function createFile(files: Files, path: string): Files {
+  if (files.has(path)) throw new FileError(`「${path}」已經存在`)
+  return mergeFiles(files, new Map([[path, '']]))
+}
+
+/** 路徑相同時使用 added 的內容。 */
+export function mergeFiles(files: Files, added: Files): Files {
+  return checkNames(new Map([...files, ...added]))
+}
+
+export function moveFiles(files: Files, from: string, to: string): Files {
+  const result = new Map<string, string>()
+  for (const [path, content] of files) {
+    const target = movePath(path, from, to)
+    if (result.has(target)) throw new FileError(`「${target}」已經存在`)
+    result.set(target, content)
+  }
+  return checkNames(result)
+}
+
+export function deleteFiles(files: Files, target: string): Files {
+  return new Map([...files].filter(([path]) => !isInside(path, target)))
+}
+
+// 同一個名稱不能又是檔案又是資料夾，否則匯出的 ZIP 無法解開
+function checkNames(files: Files): Files {
+  for (const path of files.keys()) {
+    for (let end = path.indexOf('/'); end !== -1; end = path.indexOf('/', end + 1)) {
+      const folder = path.slice(0, end)
+      if (files.has(folder)) throw new FileError(`「${folder}」不能同時是檔案和資料夾`)
+    }
+  }
+  return files
+}
+
+export interface Folder {
+  path: string                // 最外層是 ""
+  name: string
+  files: { path: string; name: string }[]
+  folders: Folder[]
+}
+
+export function toTree(paths: Iterable<string>): Folder {
+  const root: Folder = { path: '', name: '', files: [], folders: [] }
+  const folders = new Map([['', root]])
+  const folderAt = (path: string): Folder => {
+    let folder = folders.get(path)
+    if (!folder) {
+      folder = { path, name: path.slice(path.lastIndexOf('/') + 1), files: [], folders: [] }
+      folders.set(path, folder)
+      folderAt(parentOf(path)).folders.push(folder)
+    }
+    return folder
+  }
+  for (const path of paths) folderAt(parentOf(path)).files.push({ path, name: path.slice(path.lastIndexOf('/') + 1) })
+
+  // ch10 排在 ch2 後面
+  const { compare } = new Intl.Collator('en', { numeric: true })
+  for (const folder of folders.values()) {
+    folder.files.sort((a, b) => compare(a.name, b.name))
+    folder.folders.sort((a, b) => compare(a.name, b.name))
+  }
+  return root
+}
+
+function parentOf(path: string): string {
+  return path.slice(0, Math.max(0, path.lastIndexOf('/')))
+}

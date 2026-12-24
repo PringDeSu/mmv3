@@ -1,0 +1,163 @@
+import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCheck, type Check } from './check.ts'
+import CurrentDeclaration from './CurrentDeclaration.tsx'
+import Editor from './Editor.tsx'
+import {
+  createFile, deleteFiles, FileError, isInside, mergeFiles, moveFiles, movePath, toFilePath, toFolderPath, toTree,
+} from './files.ts'
+import FileTree from './FileTree.tsx'
+import { updateProject, useProject, useSetting } from './store.ts'
+import { fromZip, toZip } from './zip.ts'
+
+export default function App() {
+  const { files, start, saved } = useProject()
+  const [open, setOpen] = useSetting('open', 'ch2/syl.mmv3')
+  const [vimMode, setVimMode] = useSetting('vim', '1')
+  const [cursor, setCursor] = useState(0)
+  const zipInput = useRef<HTMLInputElement>(null)
+
+  const tree = useMemo(() => toTree(files.keys()), [files])
+  const content = files.get(open)
+  const current = content === undefined ? undefined : open
+  const check = useCheck(files, start, current)
+  const diagnostics = useMemo(() => check?.result.diagnostics.filter(({ file }) => file === current) ?? [], [check, current])
+  const errors = useMemo(() => {
+    const counts = new Map<string, number>()
+    for (const { file } of check?.result.diagnostics ?? []) counts.set(file, (counts.get(file) ?? 0) + 1)
+    return counts
+  }, [check])
+
+  const edit = useCallback(
+    (content: string) => updateProject(({ files }) => ({ files: new Map(files).set(open, content) })),
+    [open],
+  )
+
+  const create = (folder: string) => ask('新檔案的路徑，例如 ch1/a1i.mmv3', folder && `${folder}/`, (input) => {
+    const path = toFilePath(input)
+    updateProject(({ files }) => ({ files: createFile(files, path) }))
+    setOpen(path)
+  })
+
+  const rename = (from: string, isFolder: boolean) => ask('新的路徑（其他檔案的 include 和 import 不會跟著修改）', from, (input) => {
+    const to = isFolder ? toFolderPath(input) : toFilePath(input)
+    updateProject(({ files, start }) => ({ files: moveFiles(files, from, to), start: start && movePath(start, from, to) }))
+    setOpen(movePath(open, from, to))
+  })
+
+  const remove = (target: string, isFolder: boolean) => {
+    const count = [...files.keys()].filter((path) => isInside(path, target)).length
+    if (!confirm(isFolder ? `刪除資料夾「${target}」和裡面的 ${count} 個檔案？` : `刪除「${target}」？`)) return
+    updateProject(({ files, start }) => ({
+      files: deleteFiles(files, target),
+      start: start && isInside(start, target) ? undefined : start,
+    }))
+  }
+
+  const exportZip = () => {
+    const url = URL.createObjectURL(new Blob([toZip(files)], { type: 'application/zip' }))
+    Object.assign(document.createElement('a'), { href: url, download: 'mmv3.zip' }).click()
+    URL.revokeObjectURL(url)
+  }
+
+  const importZip = async (file: File) => {
+    try {
+      const added = fromZip(new Uint8Array(await file.arrayBuffer()))
+      updateProject(({ files }) => {
+        const merged = mergeFiles(files, added)
+        const replaced = [...added].filter(([path, content]) => files.has(path) && files.get(path) !== content)
+        const names = replaced.slice(0, 10).map(([path]) => path).join('\n') + (replaced.length > 10 ? '\n…' : '')
+        const accepted = replaced.length === 0 || confirm(`以下 ${replaced.length} 個檔案的內容會被 ZIP 裡的取代，要繼續嗎？\n\n${names}`)
+        return accepted ? { files: merged } : {}
+      })
+    } catch (error) {
+      if (!(error instanceof FileError)) throw error
+      alert(`沒有匯入任何檔案：${error.message}`)
+    }
+  }
+
+  return (
+    <div className="vh-100 d-flex flex-column">
+      <header className="d-flex align-items-center gap-2 px-3 py-2 border-bottom">
+        <h1 className="h5 mb-0 me-auto">mmv3 playground</h1>
+        <div className="form-check form-switch mb-0 me-2">
+          <input id="vim" className="form-check-input" type="checkbox" role="switch"
+            checked={vimMode === '1'} onChange={(event) => setVimMode(event.target.checked ? '1' : '0')} />
+          <label htmlFor="vim" className="form-check-label">Vim</label>
+        </div>
+        <button className="btn btn-sm btn-outline-secondary" onClick={() => zipInput.current?.click()}>匯入 ZIP</button>
+        <button className="btn btn-sm btn-outline-secondary" onClick={exportZip} disabled={files.size === 0}>匯出 ZIP</button>
+        <input ref={zipInput} type="file" accept=".zip" hidden onChange={({ target }) => {
+          if (target.files?.[0]) void importZip(target.files[0])
+          target.value = ''   // 才能再選一次同一個檔案
+        }} />
+      </header>
+
+      {!saved && (
+        <div className="alert alert-danger rounded-0 mb-0 py-2" role="alert">
+          最新的修改存不進瀏覽器（空間不足，或瀏覽器不允許儲存），關閉分頁後會消失。請先匯出 ZIP。
+        </div>
+      )}
+
+      <div className="d-flex flex-grow-1 overflow-hidden">
+        <nav className="sidebar border-end overflow-auto p-2" aria-label="檔案">
+          <button className="btn btn-sm btn-primary w-100 mb-2" onClick={() => create('')}>+ 新增檔案</button>
+          <FileTree folder={tree} current={current} start={start} errors={errors}
+            onOpen={setOpen} onCreate={create} onRename={rename} onDelete={remove}
+            onStart={(start) => updateProject(() => ({ start }))} />
+        </nav>
+
+        <main className="pane d-flex flex-column">
+          {current === undefined || content === undefined ? (
+            <p className="m-auto text-secondary">從左邊選擇或新增檔案</p>
+          ) : (
+            <>
+              <div className="flex-grow-1 overflow-hidden">
+                <Editor key={current} content={content} diagnostics={diagnostics} vimMode={vimMode === '1'}
+                  onChange={edit} onCursor={setCursor} />
+              </div>
+              <Status check={check} start={start} count={diagnostics.length} />
+            </>
+          )}
+        </main>
+
+        {current !== undefined && (
+          <section className="pane border-start overflow-auto p-3" aria-label="目前的宣告">
+            <CurrentDeclaration key={current} check={check} file={current} cursor={cursor} />
+          </section>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function Status({ check, start, count }: { check: Check | undefined; start: string | undefined; count: number }) {
+  const total = check?.result.diagnostics.length
+  return (
+    <footer className="d-flex gap-3 px-3 py-1 border-top small" role="status">
+      {!check ? <span className="text-secondary">檢查中…</span> : (
+        <>
+          {check.result.ok
+            ? <span className="text-success">✓ 沒有錯誤</span>
+            : <span className="text-danger">✗ {total} 個錯誤，這個檔案有 {count} 個</span>}
+          <span className="text-secondary">
+            從 {check.entry} 開始檢查{start !== undefined && check.entry !== start && `（起點 ${start} 沒有用到這個檔案）`}
+          </span>
+        </>
+      )}
+    </footer>
+  )
+}
+
+/** 請使用者輸入。apply 不接受時說明原因，再問一次。 */
+function ask(message: string, initial: string, apply: (input: string) => void): void {
+  let input: string | null = initial
+  let problem = ''
+  while ((input = prompt(problem + message, input)) !== null) {
+    try {
+      return apply(input)
+    } catch (error) {
+      if (!(error instanceof FileError)) throw error
+      problem = `${error.message}\n\n`
+    }
+  }
+}

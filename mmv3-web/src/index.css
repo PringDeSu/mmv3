@@ -1,0 +1,120 @@
+.sidebar {
+  width: 16rem;
+  flex-shrink: 0;
+}
+
+/* 編輯器和右邊平分剩下的寬度 */
+.pane {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.file-tree {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.file-tree .file-tree {
+  padding-left: 1rem;
+}
+
+.file-row {
+  display: flex;
+  align-items: center;
+  border-radius: var(--bs-border-radius-sm);
+}
+
+.file-row:hover {
+  background: var(--bs-tertiary-bg);
+}
+
+.file-row.active {
+  background: var(--bs-primary-bg-subtle);
+}
+
+.file-name {
+  flex: 1;
+  min-width: 0;
+  padding: 0.125rem 0.375rem;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+button.file-name,
+.file-action {
+  border: 0;
+  background: none;
+  color: inherit;
+}
+
+/* 平常只顯示起點的 ⚑，其他按鈕在滑鼠或鍵盤移到那一列時才出現 */
+.file-action {
+  padding: 0 0.25rem;
+  color: var(--bs-secondary-color);
+}
+
+.file-action:hover {
+  color: var(--bs-emphasis-color);
+}
+
+.file-action.pinned {
+  color: var(--bs-primary);
+}
+
+.file-row:not(:hover, :focus-within) .file-action:not(.pinned) {
+  width: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+.color-swatch {
+  width: 1.25rem;
+  height: 1.25rem;
+  border: var(--bs-border-width) solid var(--bs-border-color);
+  border-radius: var(--bs-border-radius-sm);
+}
+
+/* 前兩欄只佔需要的寬度，其餘都給公式 */
+.statement :is(th, td:not(:last-child)) {
+  width: 1px;
+  padding-right: 1rem;
+  font-family: var(--bs-font-monospace);
+  font-size: 0.875rem;
+  font-weight: normal;
+  white-space: nowrap;
+}
+
+.statement th {
+  color: var(--bs-secondary-color);
+}
+
+.statement :is(th, td) {
+  vertical-align: baseline;
+}
+
+.statement th button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+}
+
+.statement .expandable {
+  cursor: pointer;
+}
+
+.statement .expandable:hover {
+  --bs-table-bg: var(--bs-tertiary-bg);
+}
+
+.substitution {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 1rem;
+  color: var(--bs-secondary-color);
+  font-size: 0.8rem;
+}
