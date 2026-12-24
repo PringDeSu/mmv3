@@ -14,29 +14,30 @@ function last(source: string) {
 }
 
 const brief = ({ name, cite, args, subst, result }: JsonLine) =>
-  [name, cite, args.join(" "), subst.map(({ variable, term }) => `${variable}: ${term}`).join(", "), result];
+  [name, cite, args.join(" "), subst.map(({ variable, term }) => `${variable.text}: ${term.text}`).join(", "), result && result.text];
 
 test("每一行的引用、完整的 substitution 和結果", () => {
   const { decl, statement } = last("theorem t() { ph } = imp ps ph: by { 0: ax-1[ph: ph, ps: ps]; qed: ax-mp !0 @0; }");
   assert.equal(decl.ok, true);
-  assert.deepEqual([statement.hyps, statement.concl], [["ph"], "imp ps ph"]);
+  assert.deepEqual([statement.hyps.map((hyp) => hyp?.text), statement.concl?.text], [["ph"], "imp ps ph"]);
   assert.deepEqual(statement.proof.map(brief), [
     ["0", "ax-1", "", "ph: ph, ps: ps", "imp ph (imp ps ph)"],
     ["qed", "ax-mp", "!0 @0", "ph: ph, ps: imp ps ph", "imp ps ph"],
   ]);
 });
 
-test("只有 axiom 和 theorem 有 statement，axiom 的 proof 是空的", () => {
+test("每種宣告都有對應的內容，axiom 的 proof 是空的", () => {
   const { declarations } = toJson(check(prop));
-  for (const { kind, statement } of declarations) {
-    assert.equal(statement !== undefined, kind === "axiom" || kind === "theorem");
+  for (const { kind, type, symbol, statement } of declarations) {
+    assert.deepEqual([type, symbol, statement].map((content) => content !== undefined),
+      [kind === "type", kind === "symbol", kind === "axiom" || kind === "theorem"]);
     if (kind === "axiom") assert.deepEqual(statement!.proof, []);
   }
 });
 
 test("dvar 保留原本的分組", () => {
   const { statement } = last('var setvar x() = "x"; var setvar y() = "y"; axiom a(x y ph, x ps) {} = ph;');
-  assert.deepEqual(statement.dvars, [["x", "y", "ph"], ["x", "ps"]]);
+  assert.deepEqual(statement.dvars.map((group) => group.map((variable) => variable.text)), [["x", "y", "ph"], ["x", "ps"]]);
 });
 
 test("有錯的行沒有結果，但不影響其他行", () => {
@@ -50,7 +51,7 @@ test("有錯的行沒有結果，但不影響其他行", () => {
   }`);
   assert.equal(decl.ok, false);
   assert.deepEqual(codes, ["UNKNOWN_SYMBOL", "SUBST_MISSING", "UNKNOWN_STATEMENT", "ARG_MISMATCH"]);
-  assert.deepEqual(statement.hyps, ["ph", null]);
+  assert.deepEqual(statement.hyps.map((hyp) => hyp && hyp.text), ["ph", null]);
   assert.deepEqual(statement.proof.map(brief), [
     ["0", "ax-1", "", "ph: ph", null],
     ["1", "ax-1", "", "ph: ph, ps: ps", "imp ph (imp ps ph)"],
@@ -66,7 +67,7 @@ test("寫到一半時仍看得到前面幾行，但定理不算成立", () => {
   const { decl, statement, codes } = last(source);
   assert.equal(decl.ok, false);
   assert.deepEqual(new Set(codes), new Set(["SYNTAX_ERROR"]));      // 不回報由語法錯誤引起的其他錯誤
-  assert.equal(statement.proof[0]?.result, "imp ph (imp ps ph)");
+  assert.equal(statement.proof[0]?.result?.text, "imp ph (imp ps ph)");
 });
 
 test("有語法錯誤的定理不能被引用，即使內容看起來正確", () => {
@@ -95,6 +96,7 @@ test("term 指數成長時，JSON 的大小仍有上限", { timeout: 5000 }, () 
   const { statement } = last(`axiom dbl() { ph } = imp ph ph;
     theorem t() { ph } = ph: by { 0: a1i[ps: ph] !0; ${lines} qed: dbl @1000; }`);
   assert.equal(statement.proof.length, 1002);
-  assert.ok(statement.proof.every((line) => line.result!.length < 3000));
-  assert.match(statement.proof.at(-1)!.result!, /…/);
+  assert.ok(statement.proof.every((line) => line.result!.text.length < 3000 && line.result!.latex.length < 10_000));
+  assert.match(statement.proof.at(-1)!.result!.text, /…/);
+  assert.match(statement.proof.at(-1)!.result!.latex, /\\cdots/);
 });

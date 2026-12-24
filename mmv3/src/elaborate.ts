@@ -1,5 +1,6 @@
 import type { Diagnostic, Report } from "./diagnostic.ts";
 import { Env, type KernelError, type Statement, type Step, type Sym, type Term, type Thm, type Type } from "./kernel/index.ts";
+import { Notation, parseDisplay } from "./latex.ts";
 import { readSentence, show } from "./sentence.ts";
 import type { Decl, ProofLine, Range, Sentence, StatementDecl, SymbolDecl, Token, TypeDecl } from "./syntax/parse.ts";
 
@@ -9,7 +10,10 @@ export interface Declaration {
   name?: string;
   range: Range;
   ok: boolean;                // theorem 為 true 時，代表 kernel 已接受它的證明
-  statement?: StatementDetail;    // 只有 axiom 和 theorem 有
+  // 依 kind 只會有其中一個。type 和 symbol 有錯、沒進 Env 時也不會有
+  type?: Type;
+  symbol?: Sym;
+  statement?: StatementDetail;
 }
 
 /**
@@ -57,6 +61,7 @@ interface StatementReading {
  * 這一層不受信任：它可以猜錯或漏報，但定理是否成立只由 kernel 決定。
  */
 export class Elaborator {
+  readonly notation = new Notation();
   readonly #env = new Env();
   // 每個名稱宣告在哪個檔案
   readonly #origin = { type: new Map<string, string>(), symbol: new Map<string, string>(), statement: new Map<string, string>() };
@@ -97,7 +102,12 @@ export class Elaborator {
       if (complete) this.#origin[decl.kind].set(decl.name.text, this.#file);
       else this.#broken.add(`${decl.kind} ${decl.name.text}`);
     }
-    return { file: this.#file, kind, name: decl.name?.text, range: { from: decl.from, to: decl.to }, ok, statement: reading?.detail };
+    const name = decl.name?.text;
+    const declaration: Declaration = { file: this.#file, kind, name, range: { from: decl.from, to: decl.to }, ok };
+    if (reading) declaration.statement = reading.detail;
+    else if (complete && kind === "type") declaration.type = this.#env.findType(name!);
+    else if (complete) declaration.symbol = this.#env.findSymbol(name!);
+    return declaration;
   }
 
   readonly #report: Report = (code, { from, to }, message) => {
@@ -106,10 +116,11 @@ export class Elaborator {
 
   // 以下三個 add 回傳是否已加入 Env
 
-  #addType({ name }: TypeDecl): boolean {
-    if (!name) return false;
+  #addType({ name, color }: TypeDecl): boolean {
+    if (!name || !color) return false;
     const result = this.#env.addType(name.text);
-    if (!result.ok) this.#reportKernel(result.error, name, "type");
+    if (result.ok) this.notation.addType(result.value, color.text);
+    else this.#reportKernel(result.error, name, "type");
     return result.ok;
   }
 
@@ -118,12 +129,12 @@ export class Elaborator {
     const [symType, ...paramTypes] = [type, ...params].map((token) => this.#findType(token));
     if (!symType || !paramTypes.every((t) => t !== undefined)) return false;
     const result = this.#env.addSymbol(name.text, symType, paramTypes, isVar);
-    if (!result.ok) this.#reportKernel(result.error, name, "symbol");
     // display 只影響顯示，寫錯不妨礙後面使用這個 symbol
-    for (const part of display.text.split(/\s+/)) {
-      if (part.startsWith("$") && !(/^\$\d+$/.test(part) && Number(part.slice(1)) < params.length)) {
-        this.#report("DISPLAY_INDEX", display, `"${part}" does not refer to a parameter of "${name.text}"`);
-      }
+    const { template, invalid } = parseDisplay(display.text, params.length);
+    if (result.ok) this.notation.addSymbol(result.value, template);
+    else this.#reportKernel(result.error, name, "symbol");
+    for (const part of invalid) {
+      this.#report("DISPLAY_INDEX", display, `"${part}" does not refer to a parameter of "${name.text}"`);
     }
     return result.ok;
   }

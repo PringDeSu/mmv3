@@ -23,7 +23,8 @@ test("完整的範例檔", () => {
 });
 
 test("空的檔案", () => {
-  assert.deepEqual(check(""), { ok: true, declarations: [], diagnostics: [] });
+  const { ok, declarations, diagnostics } = check("");
+  assert.deepEqual([ok, declarations, diagnostics], [true, [], []]);
 });
 
 test("括號必須剛好包住一個 term", () => {

@@ -1,11 +1,12 @@
 import type { CheckResult } from "./check.ts";
 import type { Diagnostic } from "./diagnostic.ts";
 import type { Declaration, LineDetail, StatementDetail } from "./elaborate.ts";
-import type { Term } from "./kernel/index.ts";
+import type { Sym, Term } from "./kernel/index.ts";
+import type { Notation } from "./latex.ts";
 import { show } from "./sentence.ts";
 import type { Range } from "./syntax/parse.ts";
 
-// CheckResult 的 JSON 版本。Term 以原始碼的寫法表示，太長時以 "…" 截斷；看不懂的部分是 null。
+// CheckResult 的 JSON 版本。看不懂的部分是 null。
 
 export interface JsonResult {
   ok: boolean;
@@ -13,14 +14,29 @@ export interface JsonResult {
   diagnostics: Diagnostic[];
 }
 
-export interface JsonDeclaration extends Omit<Declaration, "statement"> {
+export interface JsonDeclaration extends Pick<Declaration, "file" | "kind" | "name" | "range" | "ok"> {
+  type?: { color: string };
+  symbol?: JsonSymbol;
   statement?: JsonStatement;
 }
 
+export interface JsonSymbol {
+  type: string;
+  params: string[];
+  isVar: boolean;
+  latex: string;              // 參數以 "\cdot" 代替
+}
+
+/** text 是原始碼的寫法，latex 用於 math mode。太長時兩者都會截斷，以 "…" 和 "\cdots" 結尾。 */
+export interface JsonTerm {
+  text: string;
+  latex: string;
+}
+
 export interface JsonStatement {
-  dvars: string[][];
-  hyps: (string | null)[];
-  concl: string | null;
+  dvars: JsonTerm[][];
+  hyps: (JsonTerm | null)[];
+  concl: JsonTerm | null;
   proof: JsonLine[];
 }
 
@@ -29,40 +45,42 @@ export interface JsonLine {
   name: string | null;
   cite: string | null;
   args: string[];
-  subst: { variable: string; term: string }[];
-  result: string | null;
+  subst: { variable: JsonTerm; term: JsonTerm }[];
+  result: JsonTerm | null;
 }
 
 const MAX_SYMBOLS = 200;      // 每個 term 最多顯示的 symbol 數量
 
-export function toJson({ ok, declarations, diagnostics }: CheckResult): JsonResult {
-  return {
-    ok,
-    declarations: declarations.map(({ statement, ...rest }) => (statement ? { ...rest, statement: toStatement(statement) } : rest)),
-    diagnostics,
-  };
+export function toJson({ ok, declarations, notation, diagnostics }: CheckResult): JsonResult {
+  return { ok, declarations: declarations.map((decl) => toDeclaration(decl, notation)), diagnostics };
 }
 
-function toStatement({ dvars, hyps, concl, proof }: StatementDetail): JsonStatement {
-  return {
-    dvars: dvars.map((group) => group.map((sym) => sym.name)),
-    hyps: hyps.map(text),
-    concl: text(concl),
-    proof: proof.map(toLine),
-  };
+function toDeclaration({ type, symbol, statement, ...rest }: Declaration, notation: Notation): JsonDeclaration {
+  const result: JsonDeclaration = rest;
+  if (type) result.type = { color: notation.color(type)! };
+  if (symbol) {
+    result.symbol = {
+      type: symbol.type.name,
+      params: symbol.params.map((param) => param.name),
+      isVar: symbol.isVar,
+      latex: notation.symbol(symbol),
+    };
+  }
+  if (statement) result.statement = toStatement(statement, notation);
+  return result;
 }
 
-function toLine({ range, name, cite, args, subst, result }: LineDetail): JsonLine {
-  return {
+function toStatement({ dvars, hyps, concl, proof }: StatementDetail, notation: Notation): JsonStatement {
+  const variable = (sym: Sym): JsonTerm => ({ text: sym.name, latex: notation.symbol(sym) });
+  const known = (term: Term): JsonTerm => ({ text: show(term, MAX_SYMBOLS), latex: notation.term(term, MAX_SYMBOLS) });
+  const maybe = (term: Term | undefined): JsonTerm | null => (term ? known(term) : null);
+  const line = ({ range, name, cite, args, subst, result }: LineDetail): JsonLine => ({
     range,
     name: name ?? null,
     cite: cite ?? null,
     args,
-    subst: subst.map(([variable, term]) => ({ variable: variable.name, term: show(term, MAX_SYMBOLS) })),
-    result: text(result),
-  };
-}
-
-function text(term: Term | undefined): string | null {
-  return term ? show(term, MAX_SYMBOLS) : null;
+    subst: subst.map(([sym, term]) => ({ variable: variable(sym), term: known(term) })),
+    result: maybe(result),
+  });
+  return { dvars: dvars.map((group) => group.map(variable)), hyps: hyps.map(maybe), concl: maybe(concl), proof: proof.map(line) };
 }

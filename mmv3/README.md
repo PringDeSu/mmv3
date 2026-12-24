@@ -46,17 +46,17 @@ curl http://127.0.0.1:3000/verify -d '{ "source": "type wff #0000ff;" }'
 
 回傳：
 
-```json
+```text
 {
   "ok": false,
   "declarations": [{
     "file": "main.mmv3", "kind": "theorem", "name": "t", "range": { "from": 0, "to": 90 }, "ok": false,
     "statement": {
-      "dvars": [], "hyps": ["ph"], "concl": "imp ps ph",
+      "dvars": [], "hyps": [TERM], "concl": TERM,
       "proof": [
         { "range": { "from": 40, "to": 65 }, "name": "0", "cite": "ax-1", "args": [],
-          "subst": [{ "variable": "ph", "term": "ph" }, { "variable": "ps", "term": "ps" }],
-          "result": "imp ph (imp ps ph)" },
+          "subst": [{ "variable": TERM, "term": TERM }, { "variable": TERM, "term": TERM }],
+          "result": TERM },
         { "range": { "from": 68, "to": 88 }, "name": "qed", "cite": "ax-mp", "args": ["!0"], "subst": [], "result": null }
       ]
     }
@@ -65,9 +65,10 @@ curl http://127.0.0.1:3000/verify -d '{ "source": "type wff #0000ff;" }'
 }
 ```
 
-- `statement` 只有 axiom 和 theorem 有。`proof` 是每一行引用的 statement、完整的 substitution（包含自動補上的）和得到的結果。
+- `TERM` 是 `{ "text": "imp ps ph", "latex": "( \\textcolor{#0000ff}{\\psi} \\rightarrow \\textcolor{#0000ff}{\\varphi} )" }`，
+  分別是原始碼的寫法和 LaTeX。太長時會截斷，以 `…` 和 `\cdots` 表示。LaTeX 的規則見 [docs/display.md](docs/display.md)。
+- 依 `kind` 會有 `type`（`{ color }`）、`symbol`（`{ type, params, isVar, latex }`）或 `statement`。`proof` 是每一行引用的 statement、完整的 substitution（包含自動補上的）和得到的結果。
 - 看不懂或有錯的部分是 `null`。有 `result` 不代表證明正確，要看 `ok`。
-- 太長的 term 會以 `…` 截斷。
 
 - 證明有錯也回 200，請看 `ok`。4xx 代表請求本身有問題；body 上限 1 MiB。
 - `range` 是 UTF-16 offset，和 JavaScript 的字串 index 相同。

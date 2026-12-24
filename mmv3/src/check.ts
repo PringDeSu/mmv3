@@ -1,5 +1,6 @@
 import type { Diagnostic } from "./diagnostic.ts";
 import { Elaborator, type Declaration, type Scope } from "./elaborate.ts";
+import type { Notation } from "./latex.ts";
 import { normalizePath, resolvePath } from "./path.ts";
 import { parse, type Program, type Range, type Token } from "./syntax/parse.ts";
 
@@ -7,6 +8,7 @@ import { parse, type Program, type Range, type Token } from "./syntax/parse.ts";
 export interface CheckResult {
   ok: boolean;                // 所有檔案都沒有任何錯誤
   declarations: Declaration[];
+  notation: Notation;         // 把 Term 轉成 LaTeX
   diagnostics: Diagnostic[];  // 章節檔在最前，接著依檔案檢查的順序；同一個檔案內依位置排序
 }
 
@@ -91,7 +93,7 @@ export function checkProject(entry: string, read: ReadFile): CheckResult {
       for (const item of result.declarations) declarations.push(item);
     }
   }
-  return { ok: diagnostics.length === 0, declarations, diagnostics };
+  return { ok: diagnostics.length === 0, declarations, notation: elaborator.notation, diagnostics };
 }
 
 class File {
