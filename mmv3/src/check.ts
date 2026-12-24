@@ -10,6 +10,8 @@ export interface CheckResult {
   declarations: Declaration[];
   notation: Notation;         // 把 Term 轉成 LaTeX
   diagnostics: Diagnostic[];  // 章節檔在最前，接著依檔案檢查的順序；同一個檔案內依位置排序
+  /** 這個檔案看得到哪些檔案，包含它自己。章節檔和沒有檢查到的檔案是 undefined。 */
+  visibleFiles(path: string): ReadonlySet<string> | undefined;
 }
 
 /** 讀取正規化後的路徑，讀不到時回傳 undefined。 */
@@ -86,14 +88,21 @@ export function checkProject(entry: string, read: ReadFile): CheckResult {
       stack.pop();
       done.add(file.path);
       // 章節裡的檔案看得到之前處理過的所有檔案；其他檔案只看得到自己 import 的
-      const isVisible = file === start ? () => true : reachable(file.path, dependencies);
+      let visible: ReadonlySet<string> | undefined;     // 用到別的檔案的名稱時才計算
+      const isVisible = (target: string) => file === start || (visible ??= reachable(file.path, dependencies)).has(target);
       const result = elaborator.elaborate(file.path, file.program.decls, { isVisible, declaredIn });
       file.diagnostics.push(...result.diagnostics);
       for (const item of file.sortedDiagnostics()) diagnostics.push(item);
       for (const item of result.declarations) declarations.push(item);
     }
   }
-  return { ok: diagnostics.length === 0, declarations, notation: elaborator.notation, diagnostics };
+  return {
+    ok: diagnostics.length === 0,
+    declarations,
+    notation: elaborator.notation,
+    diagnostics,
+    visibleFiles: (path) => (done.has(path) ? reachable(path, dependencies) : undefined),
+  };
 }
 
 class File {
@@ -175,14 +184,9 @@ function indexNames(listed: ReadonlyMap<string, File>): Scope["declaredIn"] {
  * 從 path 看得到哪些檔案：自己，以及直接或間接依賴的。
  * 否則一個檔案漏寫 import 時，會不會通過要看別的檔案有沒有剛好先載入。
  */
-function reachable(path: string, dependencies: ReadonlyMap<string, readonly string[]>): Scope["isVisible"] {
-  let visible: Set<string> | undefined;             // 用到別的檔案的名稱時才計算
-  return (file) => {
-    if (!visible) {
-      visible = new Set([path]);
-      // Set 在走訪途中加入的元素也會被走訪到
-      for (const seen of visible) for (const target of dependencies.get(seen) ?? []) visible.add(target);
-    }
-    return visible.has(file);
-  };
+function reachable(path: string, dependencies: ReadonlyMap<string, readonly string[]>): ReadonlySet<string> {
+  const visible = new Set([path]);
+  // Set 在走訪途中加入的元素也會被走訪到
+  for (const seen of visible) for (const target of dependencies.get(seen) ?? []) visible.add(target);
+  return visible;
 }

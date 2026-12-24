@@ -157,6 +157,25 @@ test("章節裡的檔案 import 沒列出的檔案時，那個檔案只看得到
   assert.deepEqual(bad.errors[0], ["x.mmv3", "UNKNOWN_SYMBOL", "ph"]);
 });
 
+test("visibleFiles 和驗證時看得到的檔案相同", () => {
+  const files: Record<string, string> = {
+    "book.mmv3": 'include "./base.mmv3", "./a.mmv3", "./b.mmv3", "./c.mmv3";',
+    "base.mmv3": base,
+    "a.mmv3": "axiom a() {} = ph;",
+    "b.mmv3": 'import "./extra.mmv3"; axiom b() {} = ph;',
+    "c.mmv3": "",
+    "extra.mmv3": 'import "./base.mmv3"; axiom extra() {} = ph;',
+  };
+  const { ok, visibleFiles } = checkProject("book.mmv3", (path) => files[path]);
+  const sees = (path: string) => { const found = visibleFiles(path); return found && [...found].sort(); };
+  assert.equal(ok, true);
+  assert.deepEqual(sees("base.mmv3"), ["base.mmv3"]);
+  assert.deepEqual(sees("a.mmv3"), ["a.mmv3", "base.mmv3"]);
+  assert.deepEqual(sees("extra.mmv3"), ["base.mmv3", "extra.mmv3"]);      // 看不到先處理過的 a
+  assert.deepEqual(sees("c.mmv3"), ["a.mmv3", "b.mmv3", "base.mmv3", "c.mmv3", "extra.mmv3"]);
+  assert.deepEqual([sees("book.mmv3"), sees("nope.mmv3")], [undefined, undefined]);
+});
+
 test("include 的錯誤", () => {
   assert.deepEqual(errors({
     "book.mmv3": 'include "./base.mmv3", "./ch.mmv3", "./x/../base.mmv3", "./nope.mmv3", "base.mmv3";',
