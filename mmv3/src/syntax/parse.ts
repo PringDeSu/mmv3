@@ -47,6 +47,7 @@ export interface ProofLine extends Range {
   name?: Token;
   cite?: Token;
   subst: SubstEntry[];
+  rest: boolean;              // 中括號裡有 ".."
   args: Token[];              // 含開頭的 ! 或 @
 }
 
@@ -121,6 +122,7 @@ function parseProofLine(source: string, node: SyntaxNode): ProofLine {
       variable: token(source, entry, "Var"),
       term: optionalSentence(source, entry, "Replacement"),
     })),
+    rest: node.getChild("Rest") !== null,
     args: tokens(source, node, "Arg"),
   };
 }

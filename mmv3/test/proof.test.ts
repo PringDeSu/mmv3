@@ -26,6 +26,11 @@ test("每一行的引用、完整的 substitution 和結果", () => {
   ]);
 });
 
+test("由 .. 補上的 substitution 也會列出", () => {
+  const { statement } = last("theorem t() {} = imp ch (imp ps ch): by { qed: ax-1[ph: ch, ..]; }");
+  assert.deepEqual(statement.proof.map(brief), [["qed", "ax-1", "", "ph: ch, ps: ps", "imp ch (imp ps ch)"]]);
+});
+
 test("每種宣告都有對應的內容，axiom 的 proof 是空的", () => {
   const { declarations } = toJson(check(prop));
   for (const { kind, type, symbol, statement } of declarations) {

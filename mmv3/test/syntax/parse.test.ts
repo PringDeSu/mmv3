@@ -104,6 +104,19 @@ test("位置是 UTF-16 offset，註解裡可以有中文與 emoji", () => {
   assert.equal(slice(source, parse(source).decls[0]?.name), "wff");
 });
 
+test("中括號最後可以寫 ..", () => {
+  const line = (subst: string) => {
+    const decl = statement(`theorem t() {} = ph: by { qed: a${subst} !0; }`);
+    const { subst: entries, rest, args } = decl.proof[0]!;
+    return [decl.hasError, entries.map((entry) => entry.variable?.text), rest, args.length];
+  };
+  for (const subst of ["", "[]"]) assert.deepEqual(line(subst), [false, [], false, 1]);
+  for (const subst of ["[..]", "[..,]", "[ .. ]"]) assert.deepEqual(line(subst), [false, [], true, 1]);
+  assert.deepEqual(line("[ph: ps, x: y,]"), [false, ["ph", "x"], false, 1]);
+  for (const subst of ["[ph: ps, x: y, ..]", "[ph: ps, x: y,..,]"]) assert.deepEqual(line(subst), [false, ["ph", "x"], true, 1]);
+  for (const subst of ["[.., ph: ps]", "[ph: ps ..]", "[.., ..]", "[ph: ..]"]) assert.equal(line(subst)[0], true);
+});
+
 test("註解可以出現在任何地方，不影響內容", () => {
   const source = `import "./a.mmv3", // 為了 ph
     "./b.mmv3";

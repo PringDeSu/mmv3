@@ -71,7 +71,7 @@ ProofLine {
   Cite { identifier }
   (
   "["
-    (VarTableEntry ( "," VarTableEntry )* ","? )?
+    ( VarTableEntry ( "," VarTableEntry )* ( "," ( Rest ","? )? )? | Rest ","? )?
   "]"
   )?
   (Arg { ("!" | "@") identifier })*
@@ -84,6 +84,8 @@ VarTableEntry {
   Replacement { sentence }
 }
 
+// 其餘的變數代入自己
+Rest { @specialize<identifier, ".."> }
 
 IncludeKeyword { @specialize<identifier, "include"> }
 ImportKeyword { @specialize<identifier, "import"> }

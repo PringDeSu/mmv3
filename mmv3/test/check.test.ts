@@ -73,6 +73,33 @@ test("substitution 的錯誤", () => {
   `), [["SUBST_TYPE", "imp ph ph"]]);
 });
 
+test(".. 把其餘的變數代入自己", () => {
+  const prove = (concl: string, line: string) => errors(`theorem t() { ph, imp ph ps } = ${concl}: by { qed: ${line}; }`);
+  assert.deepEqual(prove("imp ph (imp ps ph)", "ax-1[..]"), []);
+  assert.deepEqual(prove("imp ch (imp ps ch)", "ax-1[ph: ch, ..]"), []);
+  // 只補沒寫的 ps，寫出來的 ph 不受影響
+  assert.deepEqual(prove("imp ps (imp ps ps)", "ax-1[ph: ps, ..]"), []);
+  // 能由 args 推得的變數優先，不會被當成自己
+  assert.deepEqual(errors("theorem t() { ps, imp ps ch } = ch: by { qed: ax-mp[..] !0 !1; }"), []);
+  // 仍然要是正確的證明
+  assert.deepEqual(prove("imp ps (imp ph ps)", "ax-1[..]"), [["CONCLUSION_MISMATCH", "qed: ax-1[..];"]]);
+  assert.deepEqual(prove("imp ph (imp ps ph)", "ax-1[ph: foo, ..]"), [["UNKNOWN_SYMBOL", "foo"]]);
+  assert.deepEqual(prove("ps", "ax-mp[..] !0"), [["ARG_COUNT", "ax-mp"]]);
+});
+
+test(".. 代入自己時仍要符合 distinct variables", () => {
+  const prelude = 'var setvar x() = "x"; axiom ax-5(x ph) {} = imp ph (all x ph);';
+  const prove = (dvars: string) => errors(`${prelude} theorem t(${dvars}) {} = imp ph (all x ph): by { qed: ax-5[..]; }`);
+  assert.deepEqual(prove("x ph"), []);
+  assert.deepEqual(prove(""), [["DVAR_VIOLATION", "qed: ax-5[..];"]]);
+});
+
+test("完整的證明加上 .. 結果不變", () => {
+  const changed = prop.replaceAll(/(ax-\d\[[^\]]*)\]/g, "$1, ..]").replaceAll(/: ax-mp /g, ": ax-mp[..] ");
+  assert.equal(changed.match(/\.\.\]/g)?.length, 7);
+  assert.deepEqual(check(changed).diagnostics, []);
+});
+
 test("args 的錯誤", () => {
   const prove = (hyps: string, args: string) => errors(`theorem t() { ${hyps} } = ps: by { qed: ax-mp ${args}; }`);
   assert.deepEqual(prove("ph, imp ph ps", "!0 !1"), []);

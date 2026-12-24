@@ -44,6 +44,6 @@ S 被接受的條件：至少有一步、每一步都合法、最後一步的結
 ## 留給外層的事
 
 - `!0`、`@tag` 轉成編號；確保 `qed` 只有一個而且在最後一行。
-- 由 args 反推省略的 substitution（例如 `ax-mp !0 @0`）。
+- 補上省略的 substitution，見 [proof.md](proof.md)。
 - 把 dvar 群組 `x y z` 展開成變數對。
 - 顏色、display token、source range、錯誤訊息。

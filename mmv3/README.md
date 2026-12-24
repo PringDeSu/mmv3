@@ -1,7 +1,7 @@
 # mmv3
 
 以純文字撰寫、由小型 kernel 驗證的形式化證明系統。Kernel 的規則見 [docs/kernel.md](docs/kernel.md)，
-語法範例見 [prop.mmv3](test/fixtures/valid/prop.mmv3)。
+證明的寫法見 [docs/proof.md](docs/proof.md)，語法範例見 [prop.mmv3](test/fixtures/valid/prop.mmv3)。
 
 需要 Node 24.2 以上。在這個 repo 裡開發不需要 build，Node 會直接執行 `.ts`。
 

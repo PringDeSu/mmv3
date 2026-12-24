@@ -285,7 +285,12 @@ export class Elaborator {
       }
     }
     const missing = cited.vars.filter((variable) => !subst.has(variable));
-    if (missing.length !== 0) {
+    if (line.rest) {
+      for (const variable of missing) {
+        const self = this.#env.mkTerm(variable, []);
+        if (self.ok) subst.set(variable, self.value);
+      }
+    } else if (missing.length !== 0) {
       error("SUBST_MISSING", line.cite!, `missing substitution for ${missing.map((v) => `"${v.name}"`).join(", ")}`);
       return undefined;
     }
