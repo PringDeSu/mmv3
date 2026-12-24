@@ -134,6 +134,26 @@ button.file-name,
   --bs-table-bg: var(--bs-tertiary-bg);
 }
 
+/* 每一列是 arg 和對應的 hypothesis，最後是結論 */
+.cited {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  column-gap: 0.75rem;
+}
+
+.cited > div {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: baseline;
+}
+
+.cited > div > span:first-child {
+  color: var(--bs-secondary-color);
+  font-family: var(--bs-font-monospace);
+  font-size: 0.875rem;
+}
+
 .substitution {
   display: flex;
   flex-wrap: wrap;
@@ -160,13 +180,14 @@ button.file-name,
   margin-top: 1rem;
 }
 
-/* 公式的顏色來自檔案，見 TeX.tsx。檔案裡的顏色通常是為白色背景選的，所以深色時把太暗的調亮 */
+/* 公式的顏色來自檔案，見 TeX.tsx。檔案裡的顏色通常是為白色背景選的，所以深色時把太暗的調亮，
+   半透明的（還沒決定的變數）也比較不透明 */
 .tex [style*="--color"] {
   color: var(--color);
 }
 
 [data-bs-theme="dark"] .tex [style*="--color"] {
-  color: oklch(from var(--color) max(l, 0.72) c h);
+  color: oklch(from var(--color) max(l, 0.72) c h / calc(alpha * 0.7 + 0.3));
 }
 
 /* Bootstrap 的這幾個顏色不會跟著主題改變，在深色背景上太暗 */
