@@ -1,0 +1,9 @@
+{
+  /* 核心要能在瀏覽器執行：從 index.ts 出發用到的檔案，都不能使用 Node 或 DOM 的 API */
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "types": []
+  },
+  "include": [],
+  "files": ["src/index.ts"]
+}

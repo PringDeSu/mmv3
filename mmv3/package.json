@@ -6,12 +6,26 @@
   "engines": {
     "node": ">=24.2"
   },
+  "exports": {
+    ".": "./dist/index.js"
+  },
+  "bin": {
+    "mmv3": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "src",
+    "!src/server.ts"
+  ],
+  "sideEffects": false,
   "scripts": {
     "start": "node src/server.ts",
     "grammar": "lezer-generator src/syntax/mmv3.grammar --typeScript --noTerms -o src/syntax/parser.gen.ts",
-    "typecheck": "tsc -p src/kernel && tsc -p .",
+    "build": "rm -rf dist && tsc -p tsconfig.build.json",
+    "prepack": "npm run build",
+    "typecheck": "tsc -p src/kernel && tsc -p tsconfig.core.json && tsc -p .",
     "test": "node --test 'test/**/*.test.ts'",
-    "check": "npm run typecheck && npm test"
+    "check": "npm run typecheck && npm test && npm run build"
   },
   "devDependencies": {
     "@lezer/generator": "^1.8.1",

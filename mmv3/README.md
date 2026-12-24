@@ -3,13 +3,38 @@
 以純文字撰寫、由小型 kernel 驗證的形式化證明系統。Kernel 的規則見 [docs/kernel.md](docs/kernel.md)，
 語法範例見 [prop.mmv3](test/fixtures/valid/prop.mmv3)。
 
-需要 Node 24.2 以上，不需要 build。
+需要 Node 24.2 以上。在這個 repo 裡開發不需要 build，Node 會直接執行 `.ts`。
 
 ```bash
 npm install
-npm run check        # 型別檢查 + 測試
+npm run check        # 型別檢查 + 測試 + build
+npm run build        # 輸出 dist/，給其他 repo 使用
 npm run grammar      # 修改 src/syntax/mmv3.grammar 之後重新產生 parser
 ```
+
+## 在其他 repo 使用
+
+這個 repo 只包含語言核心，網頁、遊戲、編輯器 extension 都放在各自的 repo。核心不依賴 Node 或 DOM，可以在瀏覽器執行。
+
+```bash
+npm run build                 # 在這裡，每次修改後都要重新執行
+npm install ../mmv3           # 在使用它的 repo，只需要一次
+```
+
+```ts
+import { check, checkProject, toJson } from "mmv3";
+
+const result = check(source);                                   // 單一檔案
+const book = checkProject("book.mmv3", (path) => files[path]);  // 多個檔案，由你提供讀檔方式
+const data = toJson(result);                                    // 可以傳給 UI 或存成 JSON
+```
+
+- 對外的 API 都列在 [src/index.ts](src/index.ts)。結果裡的 `Term` 可能非常大，不要直接 `JSON.stringify`，請用 `toJson`。
+- `parser` 是 Lezer parser，可以給 CodeMirror 上色。用 `npm install ../mmv3` 連結時，要避免打包進兩份 Lezer，在 Vite 設定：
+
+  ```ts
+  resolve: { dedupe: ["@lezer/common", "@lezer/lr"] }
+  ```
 
 ## 多個檔案
 

@@ -1,0 +1,15 @@
+{
+  /* 輸出給其他 repo 使用的 .js 和型別檔。server.ts 只在這個 repo 使用，不打包 */
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "rewriteRelativeImportExtensions": true,
+    "declaration": true,
+    "declarationMap": true,
+    "sourceMap": true,
+    "rootDir": "src",
+    "outDir": "dist"
+  },
+  "include": [],
+  "files": ["src/index.ts", "src/cli.ts"]
+}

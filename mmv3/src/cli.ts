@@ -1,3 +1,4 @@
+#!/usr/bin/env node
 import { readFileSync } from "node:fs";
 import { checkProject } from "./check.ts";
 
@@ -42,7 +43,7 @@ function isSystemError(error: unknown): error is Error {
 
 const paths = process.argv.slice(2);
 if (paths.length === 0) {
-  console.error("usage: node src/cli.ts <file.mmv3>...");
+  console.error("usage: mmv3 <file.mmv3>...");
   process.exitCode = 2;
 }
 for (const path of paths) {
