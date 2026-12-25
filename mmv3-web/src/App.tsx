@@ -228,9 +228,7 @@ export default function App() {
             <section className="preview-pane p-3" aria-label="預覽">
               <Preview key={current} check={check} path={current} line={line} dark={dark} onOpen={openLink} />
             </section>
-            <section className="declaration-list border-top d-flex flex-column" aria-label="看得到的宣告">
-              <DeclarationList check={check} file={current} onOpen={(path, cursor) => jump({ path, cursor })} />
-            </section>
+            <DeclarationList check={check} file={current} onOpen={(path, cursor) => jump({ path, cursor })} />
           </div>
         )}
       </div>

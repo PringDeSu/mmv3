@@ -105,6 +105,26 @@ button.file-name,
   min-height: 0;
 }
 
+.declaration-list.collapsed {
+  flex: none;
+}
+
+.list-toggle {
+  display: flex;
+  padding: 0.25rem;
+  border: 0;
+  background: none;
+  color: var(--bs-secondary-color);
+}
+
+.list-toggle:hover {
+  color: var(--bs-emphasis-color);
+}
+
+.collapsed .list-toggle svg {
+  transform: rotate(180deg);
+}
+
 .declarations td {
   vertical-align: baseline;
 }
