@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { checkProject, includedFiles } from "../src/check.ts";
+import { checkProject, fileLinks } from "../src/check.ts";
 import { normalizePath, resolvePath } from "../src/path.ts";
 
 const base = 'type wff #000000; var wff ph() = "p"; axiom ax() {} = ph;';
@@ -189,10 +189,15 @@ test("include 的錯誤", () => {
   ]);
 });
 
-test("章節檔直接 include 的檔案", () => {
-  assert.deepEqual(includedFiles("x/book.mmv3", 'include "./a.mmv3", "../b.mmv3.md"; include "nope", "./c/ch.mmv3";'), ["x/a.mmv3", "b.mmv3.md", "x/c/ch.mmv3"]);
-  assert.deepEqual(includedFiles("book.mmv3.md", '```mmv3\ninclude "./a.mmv3";\n```\n```text\ninclude "./b.mmv3";\n```'), ["a.mmv3"]);
-  assert.deepEqual(includedFiles("a.mmv3", `import "./base.mmv3"; // include "./b.mmv3";\n${theorem("a", "ax")}`), []);
+test("列出檔案裡的 include 和 import", () => {
+  const links = (path: string, source: string) => fileLinks(path, source).map(({ kind, path, range }) => [kind, path, source.slice(range.from, range.to)]);
+  assert.deepEqual(links("x/book.mmv3", 'include "./a.mmv3", "../b.mmv3.md"; include "nope", "./c/ch.mmv3";'), [
+    ["include", "x/a.mmv3", "./a.mmv3"], ["include", "b.mmv3.md", "../b.mmv3.md"], ["include", undefined, "nope"], ["include", "x/c/ch.mmv3", "./c/ch.mmv3"],
+  ]);
+  assert.deepEqual(links("a.mmv3.md", '```mmv3\nimport "./a.mmv3";\n```\n```text\nimport "./b.mmv3";\n```\n```mmv3\ninclude "./c.mmv3";\n```'), [
+    ["import", "a.mmv3", "./a.mmv3"], ["include", "c.mmv3", "./c.mmv3"],
+  ]);
+  assert.deepEqual(links("a.mmv3", `// include "./b.mmv3";\n${theorem("a", "ax")}`), []);
 });
 
 test("章節檔只能有 include，也不能被 import", () => {

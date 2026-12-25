@@ -106,11 +106,19 @@ export function checkProject(entry: string, read: ReadFile): CheckResult {
   };
 }
 
-/** path 是章節檔時，它直接 include 的檔案，不管存不存在。不是章節檔時是空的。用來找出一個檔案屬於哪個章節檔。 */
-export function includedFiles(path: string, source: string): string[] {
-  if (!source.includes("include")) return [];       // 大多數檔案不用 parse
-  const file = new File(path, source);
-  return file.program.includes.flatMap((token) => file.resolve(token) ?? []);
+/** 檔案裡的一個 include 或 import。 */
+export interface FileLink {
+  kind: "include" | "import";
+  path: string | undefined;   // 正規化後的路徑，不管檔案存不存在。寫法不合法時是 undefined
+  range: Range;               // 引號裡的路徑
+}
+
+/** 檔案直接 include 或 import 的檔案，依書寫順序。用來找出檔案屬於哪個章節檔，或在編輯器裡顯示連結。 */
+export function fileLinks(path: string, source: string): FileLink[] {
+  const { program: { includes, imports } } = new File(path, source);
+  const toLinks = (kind: FileLink["kind"], tokens: readonly Token[]) =>
+    tokens.map(({ text, from, to }): FileLink => ({ kind, path: resolvePath(path, text), range: { from, to } }));
+  return [...toLinks("include", includes), ...toLinks("import", imports)].sort((a, b) => a.range.from - b.range.from);
 }
 
 class File {

@@ -22,12 +22,12 @@ npm install ../mmv3           # 在使用它的 repo，只需要一次
 ```
 
 ```ts
-import { check, checkProject, includedFiles, toJson } from "mmv3";
+import { check, checkProject, fileLinks, toJson } from "mmv3";
 
 const result = check(source);                                   // 單一檔案
 const book = checkProject("book.mmv3", (path) => files[path]);  // 多個檔案，由你提供讀檔方式
 const data = toJson(result);                                    // 可以傳給 UI 或存成 JSON
-const parts = includedFiles("book.mmv3", source);               // 章節檔直接 include 的檔案
+const links = fileLinks("book.mmv3", source);                   // include 和 import 了哪些檔案
 ```
 
 - 對外的 API 都列在 [src/index.ts](src/index.ts)。結果裡的 `Term` 可能非常大，不要直接 `JSON.stringify`，請用 `toJson`。
