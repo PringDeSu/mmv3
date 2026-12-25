@@ -106,10 +106,11 @@ function toSimple({ kind, name, ok, type, symbol }: JsonDeclaration): Html {
 
 function toStatement(context: Context, { kind, name, ok, range, statement }: JsonDeclaration): Html {
   const { dvars, hyps, concl, proof } = statement!
-  const groups = dvars.filter((group) => group.length !== 0)
+  const distinct = toDistinct(dvars)
   const names = new Set<string>()
-  return html`<div class="mmv3-statement"><div class="code-line" data-line="${context.lineOf(range.from)}"><span class="mmv3-kind">${kind}</span> <span class="mmv3-name">${name ?? '（還沒有名稱）'}</span> ${outcome(ok)}</div>${
-    groups.length !== 0 && html`<div><span class="mmv3-note">必須相異：</span>${groups.map((group, i) => html`${i !== 0 && '；'}${group.map((variable, j) => html`${j !== 0 && ', '}${toTerm(variable)}`)}`)}</div>`
+  const id = name === undefined ? undefined : uniqueId(context, statementId(name))
+  return html`<div class="mmv3-statement"><div${id !== undefined && html` id="${id}"`} class="code-line" data-line="${context.lineOf(range.from)}"><span class="mmv3-kind">${kind}</span> <span class="mmv3-name">${name ?? '（還沒有名稱）'}</span> ${outcome(ok)}</div>${
+    distinct && html`<div>${distinct}</div>`
   }<div class="mmv3-rows">${
     hyps.map((hyp, i) => html`<div class="mmv3-row"><span>!${i}</span><span></span><span>${toTerm(hyp)}</span></div>`)
   }<div class="mmv3-row mmv3-conclusion"><span title="結論">⇒</span><span></span><span>${toTerm(concl)}</span></div>${
@@ -117,9 +118,21 @@ function toStatement(context: Context, { kind, name, ok, range, statement }: Jso
       // 有 id 時，在前面插入一行，展開的仍然是原本那一行。名稱重複時不能用
       const isNew = name !== undefined && line.name !== null && !names.has(line.name)
       if (line.name !== null) names.add(line.name)
-      return toLine(context, line, statement!, range, isNew ? uniqueId(context, `mmv3-${name}-${line.name}`) : undefined)
+      return toLine(context, line, statement!, range, isNew ? uniqueId(context, `${statementId(name)}:${line.name}`) : undefined)
     })
   }</div></div>`
+}
+
+/** 連結用的 id。名稱裡可以有 "-" 但沒有 ":"，所以不會和某一行證明的 id 相同。 */
+export function statementId(name: string): string {
+  return `mmv3-${name}`
+}
+
+/** 沒有條件時是 undefined。 */
+export function toDistinct(dvars: JsonStatement['dvars']): Html | undefined {
+  const groups = dvars.filter((group) => group.length !== 0)
+  if (groups.length === 0) return undefined
+  return html`<span class="mmv3-note">必須相異：</span>${groups.map((group, i) => html`${i !== 0 && '；'}${group.map((variable, j) => html`${j !== 0 && ', '}${toTerm(variable)}`)}`)}`
 }
 
 function uniqueId({ ids }: Context, id: string): string | undefined {
@@ -178,16 +191,16 @@ function citableNames({ check: { result }, path }: Context, theorem: Range, pref
     .sort(new Intl.Collator('en', { numeric: true }).compare)
 }
 
-function toTerm(term: JsonTerm | null): Html {
+export function toTerm(term: JsonTerm | null): Html {
   if (!term) return html`<span class="mmv3-error" title="還沒寫完或有錯">?</span>`
   return html`<span class="mmv3-tex" role="math" aria-label="${term.text}" title="${term.text}">${tex(term.latex)}</span>`
 }
 
-function outcome(ok: boolean): Html {
+export function outcome(ok: boolean): Html {
   return ok ? html`<span class="mmv3-ok" title="通過">✓</span>` : html`<span class="mmv3-error" title="沒有通過">✗</span>`
 }
 
-function isInside(inner: Range, outer: Range): boolean {
+export function isInside(inner: Range, outer: Range): boolean {
   return outer.from <= inner.from && inner.to <= outer.to
 }
 

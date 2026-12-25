@@ -4,6 +4,8 @@
 
 - 區塊上色，錯誤直接標在原檔上。還沒存檔的內容也會檢查。
 - 在 `.mmv3.md` 按 Ctrl+K V 打開預覽，每個區塊會變成一張有公式的卡片。點證明的某一行可以展開 substitution，寫到一半時會說明還缺什麼。
+- 在說明文字裡用 `` `$imp ph ps` `` 寫 term，預覽時會變成公式；用 `` `@syl` `` 引用定理，會變成連結，滑鼠移上去顯示敘述。
+- 按 F12 或 Ctrl+點擊跳到定義：定理、symbol、type、同一個證明的 `!0` 和 `@0`，以及 include 的檔案。說明文字裡的 term 和引用也可以。
 - 自動從最外層的章節檔開始檢查，狀態列會顯示是哪一個。
 - 在 Markdown 裡輸入 `mmv3`，從建議中選擇，會放入一個新的區塊。沒有出現建議時按 Ctrl+Space。
 
@@ -38,6 +40,7 @@ npm test               # 不需要 VS Code 的測試
 npm run test:vscode    # 在背景的 VS Code 執行，不會出現視窗
 ```
 
-- `checker.ts`、`card.ts`、`markdown.ts` 分別負責檢查、產生卡片、把 Markdown 裡的區塊換成卡片，都不依賴 VS Code。
+- 不依賴 VS Code 的部分：`checker.ts` 檢查，`card.ts` 和 `inline.ts` 產生卡片、公式和連結，`markdown.ts` 把 Markdown 裡的內容換成它們，`definition.ts` 尋找定義。
+- `media/preview.js` 在預覽裡執行，只負責點了引用之後，捲動到其他檔案的定理。
 - `project.ts`、`preview.ts`、`extension.ts` 負責和 VS Code 連接。
 - 語言的行為都在 `../mmv3`，不要在這裡重寫。

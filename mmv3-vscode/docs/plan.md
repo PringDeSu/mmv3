@@ -1,6 +1,6 @@
 # mmv3-vscode 規劃
 
-在 VS Code 裡寫 mmv3 證明。主要格式是 `.mmv3.md`：一般的 Markdown，其中語言是 `mmv3` 的程式碼區塊會被檢查，預覽時變成有公式的卡片。
+在 VS Code 裡寫 mmv3 證明。主要格式是 `.mmv3.md`：一般的 Markdown，其中語言是 `mmv3` 的程式碼區塊會被檢查，預覽時變成有公式的卡片。說明文字裡也可以寫 term 和引用定理。
 
 ## 分工
 
@@ -10,7 +10,7 @@
 
 ## `.mmv3.md` 的規則
 
-見 [markdown.md](../../mmv3/docs/markdown.md)。最重要的一條：**預覽看得到的 `mmv3` 區塊，就是有檢查的區塊**。
+見 [markdown.md](../../mmv3/docs/markdown.md)。最重要的一條：**預覽看得到的 `mmv3` 區塊、term 和引用，就是有檢查的**。
 
 範例書在 `../mmv3/test/fixtures/valid/markdown-book/`，後面的階段都可以拿它來試。
 
@@ -24,7 +24,7 @@
 
 - 沒有章節檔包含它，或章節檔互相 `include`：從它自己開始。
 - 屬於很多本書：選完整路徑按字母排序最前面的，只是為了讓結果固定。
-- `import` 不算，因為被 import 的檔案單獨檢查的結果相同。
+- `import` 不算，因為被 import 的檔案單獨檢查時，證明的結果相同。
 - 只找 workspace 裡的檔案，所以要用 VS Code 打開整本書的資料夾，不能只打開其中一章。
 
 ### 用 `mmv3.entry` 指定
@@ -71,23 +71,30 @@
 每個 `mmv3` 區塊在內建的預覽裡變成一張卡片。之後的階段會用到：
 
 - `toCards(check, path)`（`src/card.ts`）回傳一個檔案的所有卡片，是靜態的 HTML，不依賴 VS Code。之後匯出成網站可以直接使用。
-- 每一行證明有固定的 id，例如 `mmv3-syl-qed`，可以用來做連結。
+- 每個定理和每一行證明有固定的 id，例如 `mmv3-syl` 和 `mmv3-syl:qed`，可以用來做連結。
 - 核心新增 `fileLinks(path, source)`，列出 include 和 import 的檔案和位置，可以用來做檔案的跳轉。
 - 公式會記住結果，不會每次重新排版。一個檔案有 100 個定理時，更新卡片約 10 ms，500 個約 50 ms。
 - KaTeX 使用自己的 0.19 和 CSS。它的 class 名稱和內建的 0.16 不同，兩份同時載入沒有問題。
 
 限制：其他檔案的修改影響到預覽時，會重新載入整頁，展開的行會收回。內建的預覽沒有提供只更新內容的方法。
 
-## 階段 4：寫作輔助
+## 階段 4：跳到定義、說明文字裡的 term 和引用（已完成）
 
-先實際使用一段時間，再決定順序：
+- 說明文字裡的 `` `$imp ph ps` `` 顯示成公式，`` `@syl` `` 顯示成連結。規則見 [markdown.md](../../mmv3/docs/markdown.md#說明文字裡的-term-和引用)。
+- 用行內程式碼，而不是新的分隔符號，所以兩個 Markdown parser 都不用修改。試過的其他寫法都有衝突：`$[…]$` 會被內建的數學式吃掉，`[[syl]]` 可能變成一般的連結。
+- 核心新增 `CheckResult.inlines`、`syntaxTree(path, source)` 和 `Declaration.nameRange`，kernel 沒有修改。以後的 outline、找出所有引用、改名都可以使用 `syntaxTree`。
+- `toPage(check, path)`（`src/page.ts`）回傳預覽一個檔案需要的所有內容，包含 `toCards` 的卡片。
+- 內建的預覽打開其他檔案時，只能捲動到寫在 Markdown 裡的標題和 id，不認得卡片的 id。所以 `media/preview.js` 會記住點了哪個定理，載入後再捲動。
 
-- 跳到定義、hover、outline、找出所有引用、改名
-- 自動完成，以及依目前的 hypotheses 建議可以引用的定理
-- 在文字中引用定理，例如 `[[syl]]` 變成連結
+限制：
+
+- 定理在 `.mmv3` 檔案時沒有預覽，連結會用編輯器打開它的那一行。
+- 說明文字裡的 term 和引用，在編輯器裡的顏色和一般的行內程式碼相同。
 
 ## 之後再說
 
+- hover、outline、找出所有引用、改名
+- 自動完成，以及依目前的 hypotheses 建議可以引用的定理
 - 匯出成靜態網站
 - 在內建的所見即所得 Markdown 編輯器裡顯示卡片（`markdown.codeBlockEditorProviders`）
 - mmv3-web 支援 `.mmv3.md`

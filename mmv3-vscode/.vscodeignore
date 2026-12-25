@@ -3,6 +3,7 @@
 !dist/preview.css
 !dist/fonts/**
 !language-configuration.json
+!media/preview.js
 !snippets/**
 !syntaxes/**
 !README.md

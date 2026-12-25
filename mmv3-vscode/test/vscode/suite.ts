@@ -42,8 +42,8 @@ const tests: Record<string, () => Promise<void>> = {
     const base = await open('base.mmv3.md')
     assert.equal(base.document.languageId, 'markdown')
     await replace(base, 'axiom ax-2()', 'axiom ax-two()')
-    // a2i 沒有通過，所以 ch2 的 syl 也有錯。後兩個檔案沒有打開
-    await waitFor(['ch1/id.mmv3.md:7:6 UNKNOWN_STATEMENT', 'ch1/inference.mmv3.md:16:6 UNKNOWN_STATEMENT', 'ch2/syl.mmv3:4:6 UNKNOWN_STATEMENT'])
+    // 第一個在說明文字裡。a2i 沒有通過，所以 ch2 的 syl 也有錯。後兩個檔案沒有打開
+    await waitFor(['ch1/id.mmv3.md:3:16 UNKNOWN_STATEMENT', 'ch1/id.mmv3.md:7:6 UNKNOWN_STATEMENT', 'ch1/inference.mmv3.md:16:6 UNKNOWN_STATEMENT', 'ch2/syl.mmv3:4:6 UNKNOWN_STATEMENT'])
     assert.equal(base.document.isDirty, true)
     await vscode.commands.executeCommand('undo')
     await waitFor([])
@@ -100,7 +100,7 @@ const tests: Record<string, () => Promise<void>> = {
     const render = (document: vscode.TextDocument) => vscode.commands.executeCommand<string>('markdown.api.render', document)
     const { document } = await open('ch1/id.mmv3.md')
     await waitFor([])
-    assert.match(await render(document), /<div class="mmv3-card">.*✓.*id="mmv3-id-qed"/s)
+    assert.match(await render(document), /<div class="mmv3-card">.*✓.*id="mmv3-id:qed"/s)
 
     // 不等待檢查，馬上排版
     const base = await open('base.mmv3.md')
@@ -111,8 +111,29 @@ const tests: Record<string, () => Promise<void>> = {
     assert.doesNotMatch(await render(document), /mmv3-error/)
 
     const book = await render((await open('book.mmv3.md')).document)
-    assert.equal(book.match(/<a href="[^"]*" data-href="[^"]*">/g)?.length, 4)
+    assert.equal(book.match(/<a href="[^"]*" data-href="[^"]*">/g)?.length, 5)
     assert.match(book, /language-text/)
+    // 說明文字裡的引用，連到其他檔案的定理
+    assert.match(book, /<a href="ch2\/syl\.mmv3#L2"/)
+  },
+
+  async '跳到定義：證明、說明文字、include 的檔案'() {
+    const jump = async (path: string, before: string) => {
+      const { document } = await open(path)
+      const position = document.positionAt(document.getText().indexOf(before) + before.length)
+      const links = await vscode.commands.executeCommand<vscode.LocationLink[]>('vscode.executeDefinitionProvider', document.uri, position)
+      return links.map(({ targetUri, targetSelectionRange }) => {
+        const target = vscode.workspace.textDocuments.find(({ uri }) => uri.path === targetUri!.path)
+        return `${vscode.workspace.asRelativePath(targetUri!)}:${targetSelectionRange!.start.line + 1} ${target?.getText(targetSelectionRange) ?? ''}`
+      })
+    }
+    await open('base.mmv3.md')
+    assert.deepEqual(await jump('ch1/id.mmv3.md', '0: '), ['base.mmv3.md:32 ax-2'])
+    assert.deepEqual(await jump('ch1/id.mmv3.md', '`$'), ['base.mmv3.md:16 imp'])
+    assert.deepEqual(await jump('ch1/id.mmv3.md', '@1 @'), ['ch1/id.mmv3.md:7 0'])
+    assert.deepEqual(await jump('ch2/syl.mmv3', '0: '), ['ch1/inference.mmv3.md:6 '])       // 沒有打開的檔案
+    assert.deepEqual(await jump('book.mmv3.md', '"./ch2'), ['ch2/syl.mmv3:1 '])
+    assert.deepEqual(await jump('ch1/id.mmv3.md', '只'), [])
   },
 
   async '新增區塊的 snippet'() {

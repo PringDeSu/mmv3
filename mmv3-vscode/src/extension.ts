@@ -1,8 +1,12 @@
 import type MarkdownIt from 'markdown-it'
+import type { Range } from 'mmv3'
 import * as vscode from 'vscode'
 import { diagnosticsByFile, lineLocator, visibleRange, type Check } from './checker.ts'
+import { findDefinition } from './definition.ts'
 import { Preview } from './preview.ts'
 import { isFile, Project, toUri } from './project.ts'
+
+const SELECTOR: vscode.DocumentSelector = [{ scheme: 'file', language: 'mmv3' }, { scheme: 'file', pattern: '**/*.mmv3.md' }]
 
 export function activate(context: vscode.ExtensionContext): { extendMarkdownIt(md: MarkdownIt): MarkdownIt } {
   const project = new Project()
@@ -21,8 +25,29 @@ export function activate(context: vscode.ExtensionContext): { extendMarkdownIt(m
       preview.refresh()
     }),
     vscode.window.onDidChangeActiveTextEditor(() => showStatus(status, project, checks)),
+    vscode.languages.registerDefinitionProvider(SELECTOR, {
+      provideDefinition: (document, position) => toLinks(project.check(document.uri.path), document.uri.path, document.offsetAt(position)),
+    }),
   )
   return { extendMarkdownIt: preview.extendMarkdownIt }
+}
+
+function toLinks(check: Check | undefined, path: string, offset: number): vscode.LocationLink[] {
+  const found = check && findDefinition(check, path, offset)
+  if (!found) return []
+  const target = rangeLocator(check.sources.get(found.path)!)
+  return [{
+    originSelectionRange: rangeLocator(check.sources.get(path)!)(found.origin),
+    targetUri: toUri(found.path), targetRange: target(found.range), targetSelectionRange: target(found.selection),
+  }]
+}
+
+function rangeLocator(source: string): (range: Range) => vscode.Range {
+  const locate = lineLocator(source)
+  return ({ from, to }) => {
+    const [start, end] = [locate(from), locate(to)]
+    return new vscode.Range(start.line, start.character, end.line, end.character)
+  }
 }
 
 function showDiagnostics(collection: vscode.DiagnosticCollection, checks: ReadonlyMap<string, Check>): void {
@@ -30,11 +55,9 @@ function showDiagnostics(collection: vscode.DiagnosticCollection, checks: Readon
   collection.clear()
   for (const [path, list] of diagnosticsByFile(checks)) {
     const source = sources.get(path)!
-    const locate = lineLocator(source)
+    const locate = rangeLocator(source)
     collection.set(toUri(path), list.map(({ code, message, range }) => {
-      const { from, to } = visibleRange(source, range)
-      const [start, end] = [locate(from), locate(to)]
-      const item = new vscode.Diagnostic(new vscode.Range(start.line, start.character, end.line, end.character), message)
+      const item = new vscode.Diagnostic(locate(visibleRange(source, range)), message)
       item.source = 'mmv3'
       item.code = code
       return item

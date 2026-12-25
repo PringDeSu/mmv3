@@ -3,7 +3,8 @@ import { test } from 'node:test'
 import MarkdownIt from 'markdown-it'
 import { toCards } from '../src/card.ts'
 import { checkFrom } from '../src/checker.ts'
-import { useCards } from '../src/markdown.ts'
+import { useMmv3 } from '../src/markdown.ts'
+import { isSamePage, toPage } from '../src/page.ts'
 
 const base = String.raw`type wff #0000ff;
 var wff ph() = "\varphi"; var wff ps() = "\psi";
@@ -59,8 +60,8 @@ test('通過的定理：hypotheses、結論和每一行的結果', () => {
     'qed ax-mp !0 @0 {imp ps ph}', '{ph} := {ph} {ps} := {imp ps ph}',
   ].join('\n'))
   // 展開的狀態和捲動的位置
-  assert.match(html, /<details class="mmv3-line code-line" id="mmv3-a1i-0" data-line="10">/)
-  assert.match(html, /id="mmv3-a1i-qed" data-line="11"/)
+  assert.match(html, /<details class="mmv3-line code-line" id="mmv3-a1i:0" data-line="10">/)
+  assert.match(html, /id="mmv3-a1i:qed" data-line="11"/)
 })
 
 test('寫到一半的證明說明還缺什麼', () => {
@@ -102,7 +103,7 @@ test('空的區塊、不能執行的內容、重複的名稱', () => {
   const { html } = card(String.raw`wff x() = "<img src=x onerror=alert(1)> \href{javascript:alert(1)}{a}"; import "./'><script>.mmv3";`)
   assert.doesNotMatch(html, /<img|<script|href="javascript/)
   const twice = card('theorem t() {} = ph: by { 0: ax-1[..]; 0: ax-1[..]; }\ntheorem t() {} = ph: by { 0: ax-1[..]; }').html
-  assert.equal(twice.match(/ id="/g)?.length, 1)
+  assert.deepEqual(twice.match(/ id="[^"]*"/g), [' id="mmv3-t"', ' id="mmv3-t:0"'])
 })
 
 test('顏色放在變數裡，依主題調整', () => {
@@ -113,8 +114,8 @@ test('顏色放在變數裡，依主題調整', () => {
 
 // 預覽
 
-function render(source: string, path = '/a.mmv3.md'): string {
-  const md = useCards(new MarkdownIt({ html: true }), (env) => (env === 'mmv3' ? cards({ [path]: source }, path) : undefined))
+function render(source: string, files: Record<string, string> = {}, path = '/a.mmv3.md'): string {
+  const md = useMmv3(new MarkdownIt({ html: true }), (env) => (env === 'mmv3' ? toPage(checkFrom(path, (file) => ({ ...files, [path]: source })[file])!, path) : undefined))
   // 和內建的預覽相同，替每個 token 加上行號
   md.core.ruler.push('line', ({ tokens }) => { for (const token of tokens) if (token.map) token.attrSet('data-line', String(token.map[0])) })
   const tokens = md.parse(source, {})
@@ -136,8 +137,51 @@ test('只有 mmv3 區塊變成卡片', () => {
 test('對不上的區塊註明沒有檢查，一般的 Markdown 維持原樣', () => {
   const other = { line: 0, content: 'axiom b() {} = ph;', html: 'other' }
   for (const cards of [[], [other], [{ ...other, line: 1, content: 'axiom' }]]) {
-    assert.match(useCards(new MarkdownIt(), () => cards).render(block('axiom')), /這個區塊沒有檢查.*<pre>/s)
+    assert.match(useMmv3(new MarkdownIt(), () => ({ cards, inlines: new Map() })).render(block('axiom')), /這個區塊沒有檢查.*<pre>/s)
   }
-  const md = useCards(new MarkdownIt(), () => undefined)
-  assert.equal(md.render(block('axiom')), new MarkdownIt().render(block('axiom')))
+  const unchecked = useMmv3(new MarkdownIt(), () => ({ cards: [], inlines: new Map([['$a', 'A']]) }))
+  assert.equal(unchecked.render('`$a` `$b` `b`'), '<p>A <code>$b</code> <span class="mmv3-error">（沒有檢查）</span> <code>b</code></p>\n')
+  const md = useMmv3(new MarkdownIt(), () => undefined)
+  const source = `${block('axiom')}\n\`$a\` \`@b\``
+  assert.equal(md.render(source), new MarkdownIt().render(source))
+})
+
+test('說明文字裡的 term 變成公式，引用變成連結和敘述', () => {
+  const html = render(`# 由 \`@ax-mp\`\n\n> 得到 \`$imp ph\n> (ps)\`，不是 \`ps\` 或 \` $HOME\`\n\n${block(base)}\n\`@d\`\n\n${block('var wff x() = "x"; axiom d(x ph, ph ps) { ph } = x;')}`)
+  assert.deepEqual(text(html).split('\n').filter((line) => /.⇒|得到/.test(line)), [
+    '由 ax-mp axiom ax-mp ✓ !0 {ph} !1 {imp ph ps} ⇒ {ps}',
+    '得到 {imp ph ps} ，不是 ps 或 $HOME',
+    'd axiom d ✓ 必須相異： {x} , {ph} ； {ph} , {ps} !0 {ph} ⇒ {x}',
+  ])
+  assert.match(html, /<a href="#mmv3-ax-mp" data-href="#mmv3-ax-mp">/)
+  assert.match(html, /<div id="mmv3-ax-mp" class="code-line"/)
+  assert.doesNotMatch(html, /沒有檢查/)
+})
+
+test('引用其他檔案的定理，Markdown 連到卡片，其他連到那一行', () => {
+  const files = { '/book.mmv3': 'include "./基礎/a #1.mmv3.md", "./c/b.mmv3.md", "./c/late.mmv3";', '/基礎/a #1.mmv3.md': block(base), '/c/late.mmv3': '\naxiom late() {} = nope;' }
+  const { inlines } = toPage(checkFrom('/book.mmv3', (path) => ({ ...files, '/c/b.mmv3.md': '`@ax-1` `@late`' })[path])!, '/c/b.mmv3.md')
+  assert.match(inlines.get('@ax-1')!, /<a href="\.\.\/%E5%9F%BA%E7%A4%8E\/a%20%231\.mmv3\.md#mmv3-ax-1"/)
+  // 還沒通過的定理要讓人看得出來
+  assert.match(inlines.get('@late')!, /<a href="late\.mmv3#L2" [^>]*>late<\/a> <span class="mmv3-error"/)
+})
+
+test('說明文字裡有錯的 term 和引用顯示原文和原因', () => {
+  const html = render(`\`$imp ph\` \`@<b>\` \`@nope\`\n\n${block(base)}`)
+  assert.match(html, /<code class="mmv3-error mmv3-wrong" title="&#34;imp&#34; takes 2 argument[^"]*">\$imp ph<\/code>/)
+  assert.match(html, /title="unexpected [^"]*">@&#60;b&#62;<\/code>/)
+  assert.match(html, /title="unknown statement [^"]*">@nope<\/code>/)
+})
+
+test('定理的 id 不會和某一行證明的相同', () => {
+  const { html } = card('theorem a() {} = imp ph (imp ps ph): by { b: ax-1[..]; qed: ax-1[..]; }\naxiom a-b() {} = ph;')
+  assert.deepEqual([...html.matchAll(/ id="([^"]*)"/g)].map(([, id]) => id), ['mmv3-a', 'mmv3-a:b', 'mmv3-a:qed', 'mmv3-a-b'])
+})
+
+test('只有顯示的結果改變時才算不同', () => {
+  const page = (base: string) => toPage(checkFrom('/a.mmv3.md', (path) => ({ '/a.mmv3.md': `${block('import "./b.mmv3.md";')}\n\`$ph\` \`@ax\``, '/b.mmv3.md': base })[path])!, '/a.mmv3.md')
+  const source = block('type wff #000000; var wff ph() = "p"; axiom ax() {} = ph;')
+  assert.ok(isSamePage(page(source), page(`說明\n${source}`)))
+  assert.ok(!isSamePage(page(source), page(source.replace('"p"', '"q"'))))
+  assert.ok(!isSamePage(page(source), page(source.replace('ax()', 'axx()'))))
 })
