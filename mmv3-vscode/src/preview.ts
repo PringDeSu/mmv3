@@ -1,8 +1,6 @@
 import type MarkdownIt from 'markdown-it'
+import { isSamePage, toPage, useMmv3, type Check, type Page } from 'mmv3-view'
 import * as vscode from 'vscode'
-import type { Check } from './checker.ts'
-import { useMmv3 } from './markdown.ts'
-import { isSamePage, toPage, type Page } from './page.ts'
 import { isFile, type Project } from './project.ts'
 
 /** 內建的 Markdown 預覽裡的卡片、公式和連結。 */

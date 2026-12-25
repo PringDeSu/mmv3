@@ -1,5 +1,5 @@
+import { outcomes, type Check } from 'mmv3-view'
 import * as vscode from 'vscode'
-import { outcomes, type Check } from './checker.ts'
 
 /** 行號前面的 ✓ 和 ✗，每個宣告一個。 */
 export class Gutter implements vscode.Disposable {

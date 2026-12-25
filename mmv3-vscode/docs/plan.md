@@ -5,8 +5,9 @@
 ## 分工
 
 - **`../mmv3`（核心）**：找出 `.mmv3.md` 裡的區塊、檢查、include 和 import。CLI 和 server 因此也能檢查 `.mmv3.md`。
-- **這個 repo**：VS Code 的介面，只呼叫核心的 API，不重寫任何驗證邏輯。
-- **`../mmv3-web`**：維持現狀，暫時不支援 `.mmv3.md`。
+- **`../mmv3-view`**：尋找起點、卡片、公式、跳到定義，和 mmv3-web 共用。原本在這個 repo，做完階段 4 之後搬出去。
+- **這個 repo**：VS Code 的介面，不重寫任何驗證邏輯。
+- **`../mmv3-web`**：接下來會搬入這裡的功能，見 [from-vscode.md](../../mmv3-web/docs/from-vscode.md)。
 
 ## `.mmv3.md` 的規則
 
@@ -61,7 +62,7 @@
 
 使用方式見 [README](../README.md)。之後的階段會用到：
 
-- `src/checker.ts`：`checkOpen` 回傳每個打開的檔案的檢查結果，`Check.sources` 是檢查時的內容。不 import `vscode`，以後太慢時可以移到 worker。目前 2 千個定理每次檢查約 0.1 秒，1 萬個約 0.45 秒，包含讀檔。
+- `checkOpen`（mmv3-view 的 `checker.ts`）回傳每個打開的檔案的檢查結果，`Check.sources` 是檢查時的內容。不依賴 VS Code，以後太慢時可以移到 worker。目前 2 千個定理每次檢查約 0.1 秒，1 萬個約 0.45 秒，包含讀檔。
 - 起點的規則見上面的「從哪個檔案開始檢查」，實作在 `Books` 和 `checkOpen`。
 - 上色使用 TextMate grammar，測試會比對它和核心 parser 的結果。
 - `npm run test:vscode` 在背景執行真正的 VS Code，預覽也可以這樣測試。
@@ -70,7 +71,7 @@
 
 每個 `mmv3` 區塊在內建的預覽裡變成一張卡片。之後的階段會用到：
 
-- `toCards(check, path)`（`src/card.ts`）回傳一個檔案的所有卡片，是靜態的 HTML，不依賴 VS Code。之後匯出成網站可以直接使用。
+- `toCards(check, path)`（mmv3-view 的 `card.ts`）回傳一個檔案的所有卡片，是靜態的 HTML，不依賴 VS Code。之後匯出成網站可以直接使用。
 - 每個定理和每一行證明有固定的 id，例如 `mmv3-syl` 和 `mmv3-syl:qed`，可以用來做連結。
 - 核心新增 `fileLinks(path, source)`，列出 include 和 import 的檔案和位置，可以用來做檔案的跳轉。
 - 公式會記住結果，不會每次重新排版。一個檔案有 100 個定理時，更新卡片約 10 ms，500 個約 50 ms。
@@ -83,7 +84,7 @@
 - 說明文字裡的 `` `$imp ph ps` `` 顯示成公式，`` `@syl` `` 顯示成連結。規則見 [markdown.md](../../mmv3/docs/markdown.md#說明文字裡的-term-和引用)。
 - 用行內程式碼，而不是新的分隔符號，所以兩個 Markdown parser 都不用修改。試過的其他寫法都有衝突：`$[…]$` 會被內建的數學式吃掉，`[[syl]]` 可能變成一般的連結。
 - 核心新增 `CheckResult.inlines`、`syntaxTree(path, source)` 和 `Declaration.nameRange`，kernel 沒有修改。以後的 outline、找出所有引用、改名都可以使用 `syntaxTree`。
-- `toPage(check, path)`（`src/page.ts`）回傳預覽一個檔案需要的所有內容，包含 `toCards` 的卡片。
+- `toPage(check, path)`（mmv3-view 的 `page.ts`）回傳預覽一個檔案需要的所有內容，包含 `toCards` 的卡片。
 - 行號前面用 ✓ 和 ✗ 表示每個宣告是否通過（`src/gutter.ts`），`.mmv3` 沒有預覽時也看得出來。
 - 內建的預覽打開其他檔案時，只能捲動到寫在 Markdown 裡的標題和 id，不認得卡片的 id。所以 `media/preview.js` 會記住點了哪個定理，載入後再捲動。
 
@@ -98,7 +99,6 @@
 - 自動完成，以及依目前的 hypotheses 建議可以引用的定理
 - 匯出成靜態網站
 - 在內建的所見即所得 Markdown 編輯器裡顯示卡片（`markdown.codeBlockEditorProviders`）
-- mmv3-web 支援 `.mmv3.md`
 
 ## 不做
 

@@ -81,8 +81,8 @@
     "package": "npm run build && vsce package --no-dependencies --allow-missing-repository --no-rewrite-relative-links --skip-license"
   },
   "dependencies": {
-    "katex": "^0.19.1",
-    "mmv3": "file:../mmv3"
+    "mmv3": "file:../mmv3",
+    "mmv3-view": "file:../mmv3-view"
   },
   "devDependencies": {
     "@types/markdown-it": "^14.2.0",
@@ -90,7 +90,6 @@
     "@types/vscode": "~1.138.0",
     "@vscode/vsce": "^4.1.1",
     "esbuild": "^0.28.2",
-    "markdown-it": "^14.4.0",
     "typescript": "~7.1.2",
     "vscode-oniguruma": "^2.0.1",
     "vscode-textmate": "^9.4.1"

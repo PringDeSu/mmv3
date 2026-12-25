@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { normalizePath } from 'mmv3'
+import { Books, checkOpen, isSource, type Check } from 'mmv3-view'
 import * as vscode from 'vscode'
-import { Books, checkOpen, isSource, type Check } from './checker.ts'
 
 const DELAY = 300             // 停止輸入多久後檢查
 const SOURCES = '**/*.{mmv3,mmv3.md}'

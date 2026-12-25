@@ -16,6 +16,7 @@
 
 ```bash
 (cd ../mmv3 && npm install && npm run build)   # 核心要先 build，之後每次修改核心也要重新 build
+(cd ../mmv3-view && npm install)               # 不用 build
 npm install
 npm run package
 code --install-extension mmv3-vscode-0.0.1.vsix
@@ -41,7 +42,6 @@ npm test               # 不需要 VS Code 的測試
 npm run test:vscode    # 在背景的 VS Code 執行，不會出現視窗
 ```
 
-- 不依賴 VS Code 的部分：`checker.ts` 檢查，`card.ts` 和 `inline.ts` 產生卡片、公式和連結，`markdown.ts` 把 Markdown 裡的內容換成它們，`definition.ts` 尋找定義。
+- 這個 repo 只負責和 VS Code 連接。尋找起點、卡片、公式、連結、跳到定義都在 [mmv3-view](../mmv3-view)，和 mmv3-web 共用。
 - `media/preview.js` 在預覽裡執行，只負責點了引用之後，捲動到其他檔案的定理。
-- `project.ts`、`preview.ts`、`extension.ts` 負責和 VS Code 連接。
 - 語言的行為都在 `../mmv3`，不要在這裡重寫。
