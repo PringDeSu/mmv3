@@ -106,6 +106,13 @@ export function checkProject(entry: string, read: ReadFile): CheckResult {
   };
 }
 
+/** path 是章節檔時，它直接 include 的檔案，不管存不存在。不是章節檔時是空的。用來找出一個檔案屬於哪個章節檔。 */
+export function includedFiles(path: string, source: string): string[] {
+  if (!source.includes("include")) return [];       // 大多數檔案不用 parse
+  const file = new File(path, source);
+  return file.program.includes.flatMap((token) => file.resolve(token) ?? []);
+}
+
 class File {
   readonly path: string;
   readonly program: Program;

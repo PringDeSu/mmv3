@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { checkProject } from "../src/check.ts";
+import { checkProject, includedFiles } from "../src/check.ts";
 import { normalizePath, resolvePath } from "../src/path.ts";
 
 const base = 'type wff #000000; var wff ph() = "p"; axiom ax() {} = ph;';
@@ -187,6 +187,12 @@ test("include 的錯誤", () => {
     ["book.mmv3", "PATH_INVALID", "base.mmv3"],
     ["ch.mmv3", "INCLUDE_DUPLICATE", "./book.mmv3"],
   ]);
+});
+
+test("章節檔直接 include 的檔案", () => {
+  assert.deepEqual(includedFiles("x/book.mmv3", 'include "./a.mmv3", "../b.mmv3.md"; include "nope", "./c/ch.mmv3";'), ["x/a.mmv3", "b.mmv3.md", "x/c/ch.mmv3"]);
+  assert.deepEqual(includedFiles("book.mmv3.md", '```mmv3\ninclude "./a.mmv3";\n```\n```text\ninclude "./b.mmv3";\n```'), ["a.mmv3"]);
+  assert.deepEqual(includedFiles("a.mmv3", `import "./base.mmv3"; // include "./b.mmv3";\n${theorem("a", "ax")}`), []);
 });
 
 test("章節檔只能有 include，也不能被 import", () => {
