@@ -47,6 +47,21 @@ test("章節檔", () => {
   assert.deepEqual(run(book), { status: 0, stdout: `${book}: ok (4 theorems from 3 axioms)\n`, stderr: "" });
 });
 
+test("Markdown 檔案，行號與欄號是原檔的位置", () => {
+  const book = "test/fixtures/valid/markdown-book/book.mmv3.md";
+  assert.deepEqual(run(book), { status: 0, stdout: `${book}: ok (4 theorems from 3 axioms)\n`, stderr: "" });
+
+  const broken = "test/fixtures/invalid/markdown.mmv3.md";
+  const { status, stdout } = run(broken);
+  assert.equal(status, 1);
+  assert.deepEqual(stdout.trimEnd().split("\n"), [
+    `${broken}:6:17: UNKNOWN_SYMBOL: unknown symbol "nope"`,
+    `${broken}:13:5: UNKNOWN_SYMBOL: unknown symbol "nope"`,
+    `${broken}:20:29: SYNTAX_ERROR: something is missing here`,
+    `${broken}: failed (3 errors)`,
+  ]);
+});
+
 test("用法錯誤與讀不到的檔案", () => {
   assert.equal(run().status, 2);
   const { status, stdout, stderr } = run("nope.mmv3", invalid);

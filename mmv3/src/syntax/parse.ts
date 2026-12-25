@@ -1,4 +1,4 @@
-import type { SyntaxNode, Tree } from "@lezer/common";
+import { NodeType, Tree, type SyntaxNode } from "@lezer/common";
 import { parser } from "./parser.gen.ts";
 
 // offset 是 UTF-16 的絕對位置，和 Lezer / CodeMirror 相同。
@@ -65,13 +65,24 @@ export interface Program {
   errors: Range[];            // 整份檔案的語法錯誤，包含宣告之外的
 }
 
-export function parse(source: string): Program {
-  const tree = parser.parse(source);
-  const top = tree.topNode;
+/**
+ * blocks 是要讀的部分，依順序視為同一份檔案，省略時是全部。每個 block 可以分成很多段。
+ * 各自 parse，所以宣告不能跨越兩個 block，寫到一半的也不會影響後面的。
+ */
+export function parse(source: string, blocks: readonly (readonly Range[])[] = [[{ from: 0, to: source.length }]]): Program {
+  const used = blocks.filter((ranges) => ranges.length !== 0);
+  // 每棵樹的位置是從它自己的開頭算起。放進同一棵樹，之後讀到的就都是在 source 裡的位置
+  const tree = new Tree(
+    NodeType.none,
+    used.map((ranges) => parser.parse(source, [], ranges)),
+    used.map((ranges) => ranges[0]!.from),
+    source.length,
+  );
+  const tops = tree.topNode.getChildren("Program");
   return {
-    includes: paths(source, top, "IncludeDef"),
-    imports: paths(source, top, "ImportDef"),
-    decls: top.getChildren("Declaration").flatMap((node) => {
+    includes: tops.flatMap((top) => paths(source, top, "IncludeDef")),
+    imports: tops.flatMap((top) => paths(source, top, "ImportDef")),
+    decls: tops.flatMap((top) => top.getChildren("Declaration")).flatMap((node) => {
       const child = node.firstChild;
       return (child && parseDecl(source, child)) ?? [];
     }),

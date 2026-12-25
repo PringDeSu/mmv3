@@ -1,6 +1,7 @@
 import type { Diagnostic } from "./diagnostic.ts";
 import { Elaborator, type Declaration, type Scope } from "./elaborate.ts";
 import type { Notation } from "./latex.ts";
+import { codeBlocks } from "./markdown.ts";
 import { normalizePath, resolvePath } from "./path.ts";
 import { parse, type Program, type Range, type Token } from "./syntax/parse.ts";
 
@@ -112,7 +113,11 @@ class File {
 
   constructor(path: string, source: string) {
     this.path = path;
-    this.program = parse(source);
+    const blocks = codeBlocks(path, source);
+    this.program = parse(source, blocks.map(({ content }) => content));
+    for (const { extra } of blocks) {
+      if (extra) this.report("BLOCK_OPTION", extra, `unexpected "${source.slice(extra.from, extra.to)}" after "mmv3"`);
+    }
     for (const range of this.program.errors) {
       const found = source.slice(range.from, Math.min(range.to, range.from + 40));
       this.report("SYNTAX_ERROR", range, found ? `unexpected "${found}"` : "something is missing here");
@@ -120,6 +125,10 @@ class File {
     const { imports, decls } = this.program;
     const extra = imports[0] ?? decls[0]?.name ?? decls[0];
     if (this.isChapter && extra) this.report("CHAPTER_CONTENT", extra, "a chapter file can only contain include");
+    // 同一個區塊裡的順序由 grammar 保證。照樣載入，才不會多出找不到名稱的錯誤
+    const [first] = decls;
+    const late = first && imports.find(({ from }) => from > first.from);
+    if (late && !this.isChapter) this.report("IMPORT_POSITION", late, "import must come before the first declaration of the file");
   }
 
   get isChapter(): boolean {

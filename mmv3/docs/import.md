@@ -2,7 +2,7 @@
 
 多個檔案由 kernel 之外處理：依順序把每個檔案的宣告加進同一個 Env。Kernel 不知道檔案的存在（見 [kernel.md](kernel.md)）。
 
-檔案有兩種，由內容決定，副檔名都是 `.mmv3`：
+檔案有兩種，由內容決定，副檔名是 `.mmv3` 或 `.mmv3.md`（見 [markdown.md](markdown.md)）：
 
 - **普通檔**：可以有 `import`，接著是宣告。空的檔案也算普通檔。
 - **章節檔**：只有 `include`，不能有 `import` 或宣告。
@@ -87,6 +87,7 @@ import "./lib/a1i.mmv3";
 | `IMPORT_CYCLE` | 循環 import | 造成循環的那個路徑 |
 | `IMPORT_ORDER` | import 了章節中排在後面的檔案 | 該路徑 |
 | `IMPORT_CHAPTER` | import 了章節檔 | 該路徑 |
+| `IMPORT_POSITION` | `.mmv3.md` 裡，`import` 寫在宣告後面的區塊 | 第一個太晚出現的路徑 |
 | `DUPLICATE_NAME` | 名稱已在同一個或另一個檔案宣告 | 較晚處理的宣告 |
 | `UNKNOWN_TYPE`、`UNKNOWN_SYMBOL`、`UNKNOWN_STATEMENT` | 名稱不存在、還沒宣告、宣告有錯，或宣告在沒有 import 的檔案 | 使用的地方 |
 

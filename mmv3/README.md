@@ -47,6 +47,11 @@ include "./ch1/chapter.mmv3", "./ch2/chapter.mmv3";
 
 可以獨立使用的檔案也可以用 `import "./base.mmv3";` 指明它需要什麼。完整規則見 [docs/import.md](docs/import.md)。
 
+## Markdown
+
+副檔名是 `.mmv3.md` 時，可以在 Markdown 裡寫證明，只有語言是 `mmv3` 的區塊會檢查。可以和 `.mmv3` 互相 include 和 import。
+規則見 [docs/markdown.md](docs/markdown.md)，範例見 [book.mmv3.md](test/fixtures/valid/markdown-book/book.mmv3.md)。
+
 ## CLI
 
 ```bash

@@ -1,0 +1,6 @@
+// 三段論：只用到第 1 章的定理，不需要寫 import
+theorem syl() { imp ph ps, imp ps ch } = imp ph ch: by {
+  0: a1i[ps: ph] !1;
+  1: a2i @0;
+  qed: ax-mp !0 @1;
+}

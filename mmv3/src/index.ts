@@ -8,6 +8,7 @@ export { toJson } from "./json.ts";
 export type { JsonDeclaration, JsonLine, JsonResult, JsonStatement, JsonSymbol, JsonTerm } from "./json.ts";
 export type { Sym, Term, Type } from "./kernel/index.ts";
 export type { Notation } from "./latex.ts";
+export { codeBlocks, type CodeBlock } from "./markdown.ts";
 export { normalizePath, resolvePath } from "./path.ts";
 export { show } from "./sentence.ts";
 export type { Range } from "./syntax/parse.ts";
