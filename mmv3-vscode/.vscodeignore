@@ -4,6 +4,7 @@
 !dist/fonts/**
 !language-configuration.json
 !media/preview.js
+!media/*.svg
 !snippets/**
 !syntaxes/**
 !README.md

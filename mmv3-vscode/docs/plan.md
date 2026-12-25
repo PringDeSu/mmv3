@@ -84,6 +84,7 @@
 - 用行內程式碼，而不是新的分隔符號，所以兩個 Markdown parser 都不用修改。試過的其他寫法都有衝突：`$[…]$` 會被內建的數學式吃掉，`[[syl]]` 可能變成一般的連結。
 - 核心新增 `CheckResult.inlines`、`syntaxTree(path, source)` 和 `Declaration.nameRange`，kernel 沒有修改。以後的 outline、找出所有引用、改名都可以使用 `syntaxTree`。
 - `toPage(check, path)`（`src/page.ts`）回傳預覽一個檔案需要的所有內容，包含 `toCards` 的卡片。
+- 行號前面用 ✓ 和 ✗ 表示每個宣告是否通過（`src/gutter.ts`），`.mmv3` 沒有預覽時也看得出來。
 - 內建的預覽打開其他檔案時，只能捲動到寫在 Markdown 裡的標題和 id，不認得卡片的 id。所以 `media/preview.js` 會記住點了哪個定理，載入後再捲動。
 
 限制：

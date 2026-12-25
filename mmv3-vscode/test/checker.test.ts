@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { Books, checkOpen, diagnosticsByFile, isSource, lineLocator, visibleRange } from '../src/checker.ts'
+import { Books, checkFrom, checkOpen, diagnosticsByFile, isSource, lineLocator, outcomes, visibleRange } from '../src/checker.ts'
 
 const base = 'type wff #000000; var wff ph() = "p"; axiom ax() {} = ph;'
 const theorem = (name: string, cite: string) => `theorem ${name}() {} = ph: by { qed: ${cite}[..]; }`
@@ -86,4 +86,26 @@ test('位置', () => {
   assert.deepEqual(visibleRange('ab  \n', { from: 5, to: 5 }), { from: 1, to: 2 })
   assert.deepEqual(visibleRange('  ', { from: 2, to: 2 }), { from: 0, to: 2 })
   assert.deepEqual(visibleRange('abc', { from: 0, to: 2 }), { from: 0, to: 2 })
+})
+
+test('每個宣告是否通過，同一行只有一個', () => {
+  const files: Record<string, string> = {
+    '/book.mmv3': 'include "./base.mmv3", "./a.mmv3.md";', '/base.mmv3': base,
+    '/a.mmv3.md': `說明\n\n> \`\`\`mmv3\n> ${theorem('a', 'ax')}\n> ${theorem('b', 'nope')}\n>   axiom c() {} = ph; ${theorem('d', 'nope')}\n> theorem e() {\n> \`\`\``,
+  }
+  const check = checkFrom('/book.mmv3', (path) => files[path])!
+  assert.deepEqual(outcomes(check, '/base.mmv3'), [{ line: 0, character: 0, ok: true }])
+  assert.deepEqual(outcomes(check, '/a.mmv3.md').map(({ line, character, ok }) => [line, character, ok]), [[3, 2, true], [4, 2, false], [5, 4, false], [6, 2, false]])
+  assert.deepEqual([outcomes(check, '/book.mmv3'), outcomes(check, '/x.mmv3')], [[], []])
+})
+
+test('換算行和欄的結果和逐行尋找相同', () => {
+  const source = 'a\n\r\nbc\r\rd\n'.repeat(5)
+  const locate = lineLocator(source)
+  for (let offset = 0; offset <= source.length; offset++) {
+    const lines = source.slice(0, offset).split(/\r\n|\r|\n/)
+    // 位置在 \r 和 \n 中間時，仍然是前一行
+    if (source[offset - 1] === '\r' && source[offset] === '\n') continue
+    assert.deepEqual(locate(offset), { line: lines.length - 1, character: lines.at(-1)!.length })
+  }
 })

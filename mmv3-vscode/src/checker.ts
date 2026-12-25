@@ -113,6 +113,20 @@ export function diagnosticsByFile(checks: ReadonlyMap<string, Check>): Map<strin
   return result
 }
 
+/** 每個宣告的開頭在哪裡，以及是否通過。同一行只有一個，全部通過才算通過。 */
+export function outcomes({ sources, result }: Check, path: string): { line: number; character: number; ok: boolean }[] {
+  const locate = lineLocator(sources.get(path) ?? '')
+  const lines = new Map<number, { line: number; character: number; ok: boolean }>()
+  for (const { file, range, ok } of result.declarations) {
+    if (file !== path) continue
+    const start = locate(range.from)
+    const known = lines.get(start.line)
+    if (known) known.ok &&= ok
+    else lines.set(start.line, { ...start, ok })
+  }
+  return [...lines.values()]
+}
+
 /** 少了東西時 range 的寬度是零，而且可能在下一行的開頭。改標在前一個字，也就是該補上的地方。 */
 export function visibleRange(source: string, { from, to }: Range): Range {
   if (from !== to) return { from, to }
@@ -125,7 +139,13 @@ export function lineLocator(source: string): (offset: number) => { line: number;
   const starts = [0]
   for (const { index, 0: { length } } of source.matchAll(/\r\n|\r|\n/g)) starts.push(index + length)
   return (offset) => {
-    const line = starts.findLastIndex((start) => start <= offset)
+    // 每個宣告都會用到，所以用二分搜尋
+    let line = 0
+    for (let end = starts.length; end - line > 1;) {
+      const middle = (line + end) >> 1
+      if (starts[middle]! <= offset) line = middle
+      else end = middle
+    }
     return { line, character: offset - starts[line]! }
   }
 }

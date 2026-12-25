@@ -3,6 +3,7 @@ import type { Range } from 'mmv3'
 import * as vscode from 'vscode'
 import { diagnosticsByFile, lineLocator, visibleRange, type Check } from './checker.ts'
 import { findDefinition } from './definition.ts'
+import { Gutter } from './gutter.ts'
 import { Preview } from './preview.ts'
 import { isFile, Project, toUri } from './project.ts'
 
@@ -11,20 +12,23 @@ const SELECTOR: vscode.DocumentSelector = [{ scheme: 'file', language: 'mmv3' },
 export function activate(context: vscode.ExtensionContext): { extendMarkdownIt(md: MarkdownIt): MarkdownIt } {
   const project = new Project()
   const preview = new Preview(project)
+  const gutter = new Gutter(context.extensionUri)
   const diagnostics = vscode.languages.createDiagnosticCollection('mmv3')
   const status = vscode.window.createStatusBarItem('mmv3.status', vscode.StatusBarAlignment.Left)
   status.name = 'mmv3'
   let checks: ReadonlyMap<string, Check> = new Map()
 
   context.subscriptions.push(
-    project, diagnostics, status,
+    project, gutter, diagnostics, status,
     project.onDidCheck((latest) => {
       checks = latest
       showDiagnostics(diagnostics, checks)
       showStatus(status, project, checks)
+      gutter.update(checks)
       preview.refresh()
     }),
     vscode.window.onDidChangeActiveTextEditor(() => showStatus(status, project, checks)),
+    vscode.window.onDidChangeVisibleTextEditors(() => gutter.update(checks)),
     vscode.languages.registerDefinitionProvider(SELECTOR, {
       provideDefinition: (document, position) => toLinks(project.check(document.uri.path), document.uri.path, document.offsetAt(position)),
     }),
