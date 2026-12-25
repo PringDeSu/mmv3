@@ -2,7 +2,13 @@
 
 右邊的顯示欄改成和 [mmv3-vscode](../../mmv3-vscode/README.md) 相同的預覽：打開 `.mmv3.md` 時顯示排版後的 Markdown，其中的證明是卡片；打開 `.mmv3` 時顯示整個檔案的卡片。
 
-這份文件比較兩邊的功能，並寫出每個功能大概怎麼做。還沒有開始實作。
+這份文件比較兩邊的功能，並寫出每個功能大概怎麼做。共用的程式已經搬到 [mmv3-view](../../mmv3-view/README.md)，這裡還沒有開始改。
+
+已經決定的事：
+
+- 兩邊共用 `../mmv3-view`，不要在這裡重寫卡片、檢查的起點或跳到定義。
+- 「目前的宣告」完全由預覽取代，做完預覽就刪除。
+- 新增檔案時的預設副檔名改成 `.mmv3.md`，因為它是之後的主要格式。要 `.mmv3` 時自己寫完整檔名。
 
 ## 新的畫面
 
@@ -45,25 +51,32 @@
 
 以下的 VS Code 功能是為了配合它的限制，不用搬：`preview.ts` 的重新整理、`media/preview.js`、`project.ts` 的檔案監看，以及同時檢查很多本書。
 
-## 先決定：程式怎麼共用
+## 共用的程式：mmv3-view
 
-卡片已經寫了兩次：這裡的 `CurrentDeclaration.tsx` 和 mmv3-vscode 的 `card.ts` 內容相同，每次修改都要改兩邊。搬更多功能之前，要先決定放在哪裡。
+輸入是檢查結果，輸出是 HTML 字串或位置，放到畫面上由這裡負責。每個檔案的用途見它的 [README](../../mmv3-view/README.md#內容)。需要修改顯示的內容時，在 `../mmv3-view` 修改，兩邊會一起改變。
 
-mmv3-vscode 裡有 8 個檔案（約 580 行）不依賴 VS Code，可以直接在瀏覽器執行：`checker`、`card`、`inline`、`html`、`tex`、`page`、`markdown`、`definition`。唯一要改的是 `inline.ts` 用了 `node:path` 計算相對路徑，要換成自己的幾行程式。
+以下的步驟在這個 repo 的複本裡試過，型別檢查、測試、打包和 dev server 都正常。
 
-| 做法 | 優點 | 缺點 |
-|---|---|---|
-| **新的套件 `../mmv3-view`（建議）** | 兩邊的顯示永遠相同，測試也只要一份 | 多一個 repo，mmv3-vscode 要改 import |
-| 複製到這裡 | 最快，互不影響 | 之後每次修改都要做兩次 |
-| 用 React 重寫 | 和這裡其他程式的寫法一致 | 同上，而且 Markdown 排版的結果是 HTML 字串，要混用兩種方式 |
+**安裝**：
 
-選擇 `mmv3-view` 時：
+```bash
+(cd ../mmv3-view && npm install)    # 不用 build，修改後直接生效
+npm install ../mmv3-view markdown-it@14 @vscode/markdown-it-katex morphdom @codemirror/lang-markdown
+npm install -D @types/markdown-it
+```
 
-- 用 `file:` 連結，`package.json` 直接匯出 TypeScript：`"exports": { ".": "./src/index.ts" }`。試過 Node 的測試、esbuild 和 Vite 都能直接讀取，**不需要 build**。
-- `card.test.ts`、`checker.test.ts`、`definition.test.ts` 和 `preview.css` 一起搬過去。
-- 不要放進核心。核心只負責語言，也不依賴 KaTeX。
+`markdown-it` 要用 14 版，和 VS Code 內建的相同。最新的 15 版自帶的型別和 mmv3-view 不相容。
 
-以下的作法用哪一種都適用。
+**`vite.config.ts`**：
+
+```ts
+resolve: {
+  dedupe: ['@lezer/common', '@lezer/lr', '@lezer/highlight', '@lezer/markdown', 'katex'],
+  alias: [{ find: /^katex$/, replacement: 'katex/dist/katex.mjs' }],
+}
+```
+
+少了 `alias` 時會打包兩份 KaTeX（壓縮後多 75 KB），因為 `@vscode/markdown-it-katex` 會載入另一種格式的檔案。
 
 ## 每個功能的作法
 
@@ -71,7 +84,7 @@ mmv3-vscode 裡有 8 個檔案（約 580 行）不依賴 VS Code，可以直接�
 
 核心依副檔名決定怎麼讀，所以檢查不用改，只要讓這裡接受這種檔案：
 
-- `files.ts` 的 `toFilePath`：已經是 `.mmv3` 或 `.mmv3.md` 時不補副檔名，用 `checker.ts` 的 `isSource` 判斷。
+- `files.ts` 的 `toFilePath`：已經是 `.mmv3` 或 `.mmv3.md` 時不補副檔名，用 mmv3-view 的 `isSource` 判斷。只寫 `ch1/a1i` 時補上 `.mmv3.md`。
 - `zip.ts` 的 `fromZip`：也讀取 `.mmv3.md`。
 - `FileTree.tsx`：隱藏副檔名的規則要包含 `.mmv3.md`。
 - `store.ts` 的 `example`：`import.meta.glob` 加上 `.mmv3.md`，範例換成 `../mmv3/test/fixtures/valid/markdown-book/` 的內容。只影響第一次開啟的人。
@@ -86,11 +99,10 @@ markdown({ codeLanguages: (info) => (info === 'mmv3' ? mmv3.language : null) })
 
 - `Editor` 要知道檔案的路徑，才能決定用 Markdown 還是 mmv3。Markdown 另外開啟自動換行（`EditorView.lineWrapping`）。
 - **縮排要改**：`language.ts` 的 `indentService` 會影響整份文件，說明文字裡有 `(` 時下一行也會縮排。在開頭加上 `if (!language.isActiveAt(context.state, pos)) return undefined`，只處理 mmv3 的部分。
-- `vite.config.ts` 的 `dedupe` 要加上 `@lezer/markdown` 和 `@lezer/highlight`，否則可能載入兩份。
 
 ### 3. 檢查和起點
 
-`checker.ts` 的 `checkOpen` 已經包含所有規則：先用指定的起點，用不到目前的檔案時，自動找最外層的章節檔。所以 `useCheck` 只要保留延遲 0.3 秒的部分，其餘換成：
+mmv3-view 的 `checkOpen` 已經包含所有規則：先用指定的起點，用不到目前的檔案時，自動找最外層的章節檔。所以 `useCheck` 只要保留延遲 0.3 秒的部分，其餘換成：
 
 ```ts
 const read = (path: string) => files.get(path)
@@ -99,7 +111,7 @@ const check = checkOpen([current], books, read, () => start).get(current)
 ```
 
 - 把同一個 `checks` Map 傳給 `checkOpen` 的最後一個參數，切換檔案時就不用重新檢查同一本書。檔案有改變時要換新的 Map。
-- `Check.loaded` 改成 `Check.sources`，內容是檢查時的原始碼，預覽需要它。
+- `check.ts` 的 `Check` 和 `checkFrom` 換成 mmv3-view 的，`Check.loaded` 變成 `Check.sources`，內容是檢查時的原始碼，預覽需要它。其他函式留在這裡：列表會用到 `visibleDeclarations`，標示目前的宣告會用到 `declarationAt`。`citableNames` 跟著 `CurrentDeclaration.tsx` 一起刪除。
 
 ### 4. 預覽
 
@@ -129,19 +141,43 @@ morphdom(container, next, {
 })
 ```
 
-**Markdown 裡的 HTML 不能直接輸出**：VS Code 的預覽有隔離，這裡沒有。匯入別人的 ZIP 時，裡面的 `<img onerror=…>` 可以讀取或刪除所有檔案。但也不能設定 `html: false`，否則註解裡的區塊會跑出來，和檢查的結果不同。所以 `html: true` 只用來判斷結構，顯示時改成純文字：
+**Markdown 裡的 HTML 不能直接輸出**：VS Code 的預覽有隔離，這裡沒有。匯入別人的 ZIP 時，裡面的 `<img onerror=…>` 可以讀取或刪除所有檔案。
+
+但也不能設定 `html: false`，因為它不是「隱藏 HTML」，而是「不認得 HTML」。例如用註解藏起來的證明：
+
+````markdown
+<!--
+```mmv3
+axiom old() {} = ph;
+```
+-->
+````
+
+核心知道這是註解，不會檢查。設成 `html: false` 時，markdown-it 把 `<!--` 當成一般文字，下面的區塊就會顯示出來，和檢查的結果不同。所以 `html: true` 用來判斷結構，顯示時再改成純文字：
 
 ```ts
-rules.html_block = rules.html_inline = (tokens, i) =>
+md.renderer.rules.html_block = md.renderer.rules.html_inline = (tokens, i) =>
   /^\s*<!--/.test(tokens[i].content) ? '' : md.utils.escapeHtml(tokens[i].content)
 ```
 
-**數學式**：使用 `@vscode/markdown-it-katex`。有兩個要注意的地方：
+**數學式**：使用 `@vscode/markdown-it-katex`。打包後要取 `.default`：`md.use(katexMath.default ?? katexMath)`，型別要自己轉換。
 
-- 打包後要取 `.default`：`md.use(katexMath.default ?? katexMath)`。
-- 它會另外帶入一份 KaTeX。除了 `dedupe` 加上 `katex`，還要設定 `alias: [{ find: /^katex$/, replacement: 'katex/dist/katex.mjs' }]`，才會只剩一份。
+**樣式**：`import 'mmv3-view/preview.css'`，已經包含 KaTeX 的 CSS，所以 `TeX.tsx` 裡的可以拿掉。它的顏色來自 `--vscode-*` 變數，在預覽的外層對應到 Bootstrap。深色模式時外層要加上 `vscode-dark` class，公式的顏色才會調亮。
 
-**樣式**：直接使用 `preview.css`。它的顏色來自 `--vscode-*` 變數，在預覽的外層把它們對應到 Bootstrap 的變數，例如 `--vscode-descriptionForeground: var(--bs-secondary-color)`。深色模式時在外層加上 `vscode-dark` class，公式的顏色就會調亮。
+```css
+.preview {
+  --vscode-descriptionForeground: var(--bs-secondary-color);
+  --vscode-errorForeground: var(--bs-danger-text-emphasis);
+  --vscode-testing-iconPassed: var(--bs-success-text-emphasis);
+  --vscode-widget-border: var(--bs-border-color);
+  --vscode-textBlockQuote-background: var(--bs-tertiary-bg);
+  --vscode-list-hoverBackground: var(--bs-secondary-bg);
+  --vscode-editor-font-family: var(--bs-font-monospace);
+  --vscode-editorHoverWidget-background: var(--bs-body-bg);
+  --vscode-editorHoverWidget-foreground: var(--bs-body-color);
+  --vscode-editorHoverWidget-border: var(--bs-border-color);
+}
+```
 
 ### 5. 說明文字裡的 term 和引用
 
@@ -217,15 +253,29 @@ snippet('```mmv3\n${}\n```')
 
 每個階段完成後都可以使用：
 
-1. **基礎**：共用套件、`.mmv3.md` 檔案、編輯 Markdown、檢查和起點（1–3）。
+1. **基礎**：安裝 mmv3-view、`.mmv3.md` 檔案、編輯 Markdown、檢查和起點（1–3）。
 2. **新的右欄**：預覽、term 和引用、連結（4–6），刪除「目前的宣告」。
 3. **編輯器**：✓ 和 ✗、跳到定義（8、9）。
 4. **使用起來更順**：跟著游標捲動、新增區塊（7、10）。
 
 下載的大小會增加約三分之一：JavaScript 壓縮後從 361 KB 變成約 477 KB（壓縮前是 1,133 KB 和 1,420 KB）。主要是 Markdown 的編輯和排版。
 
-## 要決定的事
+## 怎麼確認結果
 
-1. **程式怎麼共用**：建議建立 `../mmv3-view`。
-2. **「目前的宣告」要不要保留**：建議完全由預覽取代，因為卡片的內容相同。擔心檔案很長時不好找，可以先做第 7 項再刪除。
-3. **新增檔案時的預設副檔名**：建議改成 `.mmv3.md`，因為它是之後的主要格式。要 `.mmv3` 時自己寫完整檔名。
+```bash
+npm test && npm run build && npm run lint
+```
+
+畫面可以用 Firefox 在背景截圖，不會出現視窗：
+
+```bash
+npm run dev -- --port 5199 --strictPort    # 在另一個 terminal 執行
+firefox --headless --no-remote --profile "$(mktemp -d)" --window-size 1400,900 \
+  --screenshot "$PWD/out.png" http://localhost:5199/
+```
+
+- 每次用新的 profile，才會從範例開始，也不會動到自己的瀏覽器資料。
+- 截圖不能操作畫面。要確認點擊或輸入之後的結果時，暫時在 `main.tsx` 加上執行那些動作的程式，確認完再刪除。
+- 要檢查的情況：深色和淺色、展開 substitution 後繼續輸入、同檔和跨檔的連結、匯入含有 HTML 的 Markdown。
+
+修改 `../mmv3-view` 之後，也要在那裡和 `../mmv3-vscode` 執行 `npm run check`。
