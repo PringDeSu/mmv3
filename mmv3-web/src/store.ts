@@ -17,7 +17,7 @@ const listeners = new Set<() => void>()
 
 const stored = load()
 if (stored) project = stored
-else updateProject(() => ({ files: example(), start: 'book.mmv3' }))
+else updateProject(() => ({ files: example(), start: 'book.mmv3.md' }))
 
 // 其他分頁的修改
 window.addEventListener('storage', ({ key, newValue }) => {
@@ -79,7 +79,7 @@ function load(): Project | undefined {
 }
 
 function example(): Files {
-  const sources = import.meta.glob<string>('./example/**/*.mmv3', { query: '?raw', import: 'default', eager: true })
+  const sources = import.meta.glob<string>(['./example/**/*.mmv3', './example/**/*.mmv3.md'], { query: '?raw', import: 'default', eager: true })
   return new Map(Object.entries(sources).map(([path, content]) => [path.slice('./example/'.length), content]))
 }
 

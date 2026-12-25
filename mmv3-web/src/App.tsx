@@ -1,10 +1,11 @@
+import type { Check } from 'mmv3-view'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useCheck, type Check } from './check.ts'
+import { useCheck } from './check.ts'
 import CurrentDeclaration from './CurrentDeclaration.tsx'
 import DeclarationList from './DeclarationList.tsx'
 import Editor from './Editor.tsx'
 import {
-  createFile, deleteFiles, FileError, isInside, mergeFiles, moveFiles, movePath, toFilePath, toFolderPath, toTree,
+  createFile, deleteFiles, FileError, isInside, mergeFiles, moveFiles, movePath, splitExtension, toFilePath, toFolderPath, toTree,
 } from './files.ts'
 import FileTree from './FileTree.tsx'
 import { lockKeyboard, useKeyboardLock } from './keyboardLock.ts'
@@ -15,7 +16,7 @@ import { fromZip, toZip } from './zip.ts'
 
 export default function App() {
   const { files, start, saved } = useProject()
-  const [open, setOpen] = useSetting('open', 'ch2/syl.mmv3')
+  const [open, setOpen] = useSetting('open', 'ch1/inference.mmv3.md')
   const [theme, setTheme] = useSetting('theme', 'system')
   const dark = useDarkMode(theme)
   const [vim, setVim] = useSetting('vim', '1')
@@ -59,14 +60,15 @@ export default function App() {
     [open],
   )
 
-  const create = (folder: string) => ask('新檔案的路徑，例如 ch1/a1i.mmv3', folder && `${folder}/`, (input) => {
+  const create = (folder: string) => ask('新檔案的路徑，例如 ch1/a1i。沒有寫副檔名時是 .mmv3.md', folder && `${folder}/`, (input) => {
     const path = toFilePath(input)
     updateProject(({ files }) => ({ files: createFile(files, path) }))
     setOpen(path)
   })
 
   const rename = (from: string, isFolder: boolean) => ask('新的路徑（其他檔案的 include 和 import 不會跟著修改）', from, (input) => {
-    const to = isFolder ? toFolderPath(input) : toFilePath(input)
+    // 沒有寫副檔名時維持原本的格式。.mmv3 變成 Markdown 的話，內容就不會檢查了
+    const to = isFolder ? toFolderPath(input) : toFilePath(input, splitExtension(from)[1])
     updateProject(({ files, start }) => ({ files: moveFiles(files, from, to), start: start && movePath(start, from, to) }))
     setOpen(movePath(open, from, to))
   })
@@ -147,7 +149,7 @@ export default function App() {
           ) : (
             <>
               <div className="flex-grow-1 overflow-hidden">
-                <Editor key={current} content={content} diagnostics={diagnostics} dark={dark} vimEnabled={vim === '1'}
+                <Editor key={current} path={current} content={content} diagnostics={diagnostics} dark={dark} vimEnabled={vim === '1'}
                   onChange={edit} onCursor={setCursor} />
               </div>
               <Status check={check} start={start} count={diagnostics.length} />

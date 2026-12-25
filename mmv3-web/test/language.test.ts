@@ -1,0 +1,59 @@
+import assert from 'node:assert/strict'
+import { registerHooks } from 'node:module'
+import { test } from 'node:test'
+import { getIndentation, IndentContext, syntaxTree } from '@codemirror/language'
+import { highlightTree, tagHighlighter, tags } from '@lezer/highlight'
+import { EditorState } from '@uiw/react-codemirror'
+
+// 和 vite.config.ts 的 dedupe 相同：核心有自己的 node_modules，不處理的話會載入兩份 Lezer
+registerHooks({
+  resolve: (specifier, context, next) => next(specifier, specifier.startsWith('@lezer/') ? { ...context, parentURL: import.meta.url } : context),
+})
+const { languageFor } = await import('../src/language.ts')
+
+/** 在 | 的位置換行後，下一行的縮排。null 代表和目前這一行相同。 */
+function indentAfter(path: string, text: string): number | null {
+  const pos = text.indexOf('|')
+  const state = EditorState.create({ doc: text.replace('|', ''), extensions: languageFor(path) })
+  return getIndentation(new IndentContext(state, { simulateBreak: pos }), pos)
+}
+
+/** 標成關鍵字的文字。 */
+function keywords(path: string, source: string): string[] {
+  const state = EditorState.create({ doc: source, extensions: languageFor(path) })
+  const found: string[] = []
+  highlightTree(syntaxTree(state), tagHighlighter([{ tag: tags.keyword, class: 'k' }]), (from, to) => found.push(source.slice(from, to)))
+  return found
+}
+
+test('Markdown 裡只有 mmv3 區塊會上色，包括清單和引用裡的', () => {
+  const source = 'type axiom\n\n```mmv3\ntype wff #000000;\n```\n\n- 清單\n\n  ```mmv3\n  axiom a() {} = ph;\n  ```\n\n> ```mmv3\n> var wff x() = "x";\n> ```\n\n```text\ntheorem\n```\n'
+  assert.deepEqual(keywords('a.mmv3.md', source), ['type', 'axiom', 'var'])
+  assert.deepEqual(keywords('a.mmv3', 'type wff #000000;'), ['type'])
+})
+
+test('mmv3 依括號縮排', () => {
+  for (const [path, before, after] of [['a.mmv3', '', ''], ['a.mmv3.md', '說明 (\n\n```mmv3\n', '\n```\n']]) {
+    const indent = (text: string) => indentAfter(path, before + text + after)
+    assert.equal(indent('theorem a() {|'), 2)
+    assert.equal(indent('theorem a() {\n  ph|\n}'), 2)
+    assert.equal(indent('theorem a() {\n  ph|}'), 0)
+    assert.equal(indent('include|'), 2)
+    assert.equal(indent('axiom a() {} = ph;|'), 0)
+    assert.equal(indent('// 註解|'), 0)            // 不會受前面的說明文字影響
+  }
+})
+
+test('清單裡的區塊對齊開頭的 ```', () => {
+  const indent = (text: string) => indentAfter('a.mmv3.md', `- 公理：\n\n  \`\`\`mmv3\n  ${text}\n  \`\`\`\n`)
+  assert.equal(indent('axiom a() {|'), 4)
+  assert.equal(indent('axiom a() {} = ph;|'), 2)
+  assert.equal(indent('axiom a() {} = ph;|axiom b() {} = ph;'), 2)
+  assert.equal(indent('// 註解|'), 2)
+})
+
+test('說明文字不會依括號縮排', () => {
+  assert.equal(indentAfter('a.mmv3.md', '說明 (例如|'), null)
+  assert.equal(indentAfter('a.mmv3.md', '```mmv3\ntheorem a() {\n```\n\n說明|'), null)
+  assert.equal(indentAfter('a.mmv3.md', '```text\n(|\n```'), null)
+})

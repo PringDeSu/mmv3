@@ -2,7 +2,7 @@
 
 右邊的顯示欄改成和 [mmv3-vscode](../../mmv3-vscode/README.md) 相同的預覽：打開 `.mmv3.md` 時顯示排版後的 Markdown，其中的證明是卡片；打開 `.mmv3` 時顯示整個檔案的卡片。
 
-這份文件比較兩邊的功能，並寫出每個功能大概怎麼做。共用的程式已經搬到 [mmv3-view](../../mmv3-view/README.md)，這裡還沒有開始改。
+這份文件比較兩邊的功能，並寫出每個功能大概怎麼做。共用的程式已經搬到 [mmv3-view](../../mmv3-view/README.md)。[第一階段](#建議的順序)已經完成，其餘的還沒有開始。
 
 已經決定的事：
 
@@ -33,9 +33,9 @@
 
 | 功能 | mmv3-vscode | mmv3-web 目前 | 要做的事 |
 |---|---|---|---|
-| `.mmv3.md` 檔案 | 有 | 沒有，新增 `a.mmv3.md` 會變成 `a.mmv3.md.mmv3` | [搬](#1-mmv3md-檔案) |
-| Markdown 上色 | 有 | 沒有 | [搬](#2-編輯-markdown) |
-| 尋找檢查的起點 | 自動找最外層的章節檔，可用設定指定 | 手動設定 ⚑，用不到時從目前的檔案開始 | [搬自動尋找](#3-檢查和起點) |
+| `.mmv3.md` 檔案 | 有 | 有 | [完成](#1-mmv3md-檔案) |
+| Markdown 上色 | 有 | 有 | [完成](#2-編輯-markdown) |
+| 尋找檢查的起點 | 自動找最外層的章節檔，可用設定指定 | 相同，用 ⚑ 指定 | [完成](#3-檢查和起點) |
 | 預覽整個檔案 | 內建的 Markdown 預覽加上卡片 | 只顯示游標所在的宣告 | [搬](#4-預覽) |
 | Markdown 裡的 `$…$` 數學式 | 內建 | 沒有 | [搬](#4-預覽) |
 | include 和 import 的連結、錯誤數量 | 在卡片上 | 只有檔案列表上的錯誤數量 | [搬](#4-預覽) |
@@ -61,7 +61,8 @@
 
 ```bash
 (cd ../mmv3-view && npm install)    # 不用 build，修改後直接生效
-npm install ../mmv3-view markdown-it@14 @vscode/markdown-it-katex morphdom @codemirror/lang-markdown
+npm install ../mmv3-view @codemirror/lang-markdown                  # 第一階段，已經安裝
+npm install markdown-it@14 @vscode/markdown-it-katex morphdom       # 第二階段的預覽才需要
 npm install -D @types/markdown-it
 ```
 
@@ -76,7 +77,7 @@ resolve: {
 }
 ```
 
-少了 `alias` 時會打包兩份 KaTeX（壓縮後多 75 KB），因為 `@vscode/markdown-it-katex` 會載入另一種格式的檔案。
+`dedupe` 已經加上，`alias` 等安裝 `@vscode/markdown-it-katex` 時再加。少了 `alias` 時會打包兩份 KaTeX（壓縮後多 75 KB），因為 `@vscode/markdown-it-katex` 會載入另一種格式的檔案。
 
 ## 每個功能的作法
 
@@ -84,7 +85,7 @@ resolve: {
 
 核心依副檔名決定怎麼讀，所以檢查不用改，只要讓這裡接受這種檔案：
 
-- `files.ts` 的 `toFilePath`：已經是 `.mmv3` 或 `.mmv3.md` 時不補副檔名，用 mmv3-view 的 `isSource` 判斷。只寫 `ch1/a1i` 時補上 `.mmv3.md`。
+- `files.ts` 的 `toFilePath`：已經是 `.mmv3` 或 `.mmv3.md` 時不補副檔名，用 mmv3-view 的 `isSource` 判斷。只寫 `ch1/a1i` 時補上 `.mmv3.md`。改名時則維持原本的副檔名，否則 `.mmv3` 會變成 Markdown，內容就不會檢查。
 - `zip.ts` 的 `fromZip`：也讀取 `.mmv3.md`。
 - `FileTree.tsx`：隱藏副檔名的規則要包含 `.mmv3.md`。
 - `store.ts` 的 `example`：`import.meta.glob` 加上 `.mmv3.md`，範例換成 `../mmv3/test/fixtures/valid/markdown-book/` 的內容。只影響第一次開啟的人。
@@ -98,7 +99,8 @@ markdown({ codeLanguages: (info) => (info === 'mmv3' ? mmv3.language : null) })
 ```
 
 - `Editor` 要知道檔案的路徑，才能決定用 Markdown 還是 mmv3。Markdown 另外開啟自動換行（`EditorView.lineWrapping`）。
-- **縮排要改**：`language.ts` 的 `indentService` 會影響整份文件，說明文字裡有 `(` 時下一行也會縮排。在開頭加上 `if (!language.isActiveAt(context.state, pos)) return undefined`，只處理 mmv3 的部分。
+- **縮排要改**：`language.ts` 的 `indentService` 會影響整份文件，說明文字裡有 `(` 時下一行也會縮排。先用語法樹找出游標所在的區塊，不在區塊裡就不處理。往回找宣告時不超過區塊的開頭，清單裡的區塊則對齊開頭的 ` ``` `，否則按 Enter 會離開清單。
+- **測試**：Node 沒有 `dedupe`，`test/language.test.ts` 要自己讓核心使用同一份 Lezer。
 
 ### 3. 檢查和起點
 
@@ -253,7 +255,7 @@ snippet('```mmv3\n${}\n```')
 
 每個階段完成後都可以使用：
 
-1. **基礎**：安裝 mmv3-view、`.mmv3.md` 檔案、編輯 Markdown、檢查和起點（1–3）。
+1. **基礎**（完成）：安裝 mmv3-view、`.mmv3.md` 檔案、編輯 Markdown、檢查和起點（1–3）。
 2. **新的右欄**：預覽、term 和引用、連結（4–6），刪除「目前的宣告」。
 3. **編輯器**：✓ 和 ✗、跳到定義（8、9）。
 4. **使用起來更順**：跟著游標捲動、新增區塊（7、10）。

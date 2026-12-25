@@ -1,6 +1,7 @@
 import { toJson, type JsonDeclaration } from 'mmv3'
+import type { Check } from 'mmv3-view'
 import { useDeferredValue, useMemo, useRef, useState } from 'react'
-import { searchDeclarations, useLastCheck, visibleDeclarations, type Check } from './check.ts'
+import { searchDeclarations, useLastCheck, visibleDeclarations } from './check.ts'
 import { DistinctVariables, Outcome, Term, TypeColor } from './display.tsx'
 import TeX from './TeX.tsx'
 

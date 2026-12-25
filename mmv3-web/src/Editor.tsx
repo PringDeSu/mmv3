@@ -2,7 +2,7 @@ import { linter, setDiagnostics } from '@codemirror/lint'
 import CodeMirror, { lineNumbers, EditorView, Prec } from '@uiw/react-codemirror'
 import type { Diagnostic, Range } from 'mmv3'
 import { useEffect, useMemo, useState } from 'react'
-import { mmv3 } from './language.ts'
+import { languageFor } from './language.ts'
 import { vimMode } from './vim.ts'
 
 // 游標移動時會更新，靠的是 basicSetup 的 highlightActiveLineGutter
@@ -16,6 +16,7 @@ const relativeLineNumbers = lineNumbers({
 const basicSetup = { lineNumbers: false, foldGutter: false, autocompletion: false }
 
 interface Props {
+  path: string
   content: string
   diagnostics: readonly Diagnostic[]
   dark: boolean
@@ -26,20 +27,20 @@ interface Props {
 }
 
 /** 換檔案時要用 key 重新建立，否則復原（undo）會回到前一個檔案的內容。 */
-export default function Editor({ content, diagnostics, dark, vimEnabled, onChange, onCursor }: Props) {
+export default function Editor({ path, content, diagnostics, dark, vimEnabled, onChange, onCursor }: Props) {
   const [view, setView] = useState<EditorView>()
 
   const extensions = useMemo(() => [
     // 要比 basicSetup 的快捷鍵優先
     vimEnabled ? Prec.highest(vimMode) : [],
     relativeLineNumbers,
-    mmv3,
+    languageFor(path),
     // 只啟用錯誤標示。不先放進來的話，重新設定時標示會消失
     linter(null),
     EditorView.updateListener.of(({ selectionSet, docChanged, state }) => {
       if (selectionSet || docChanged) onCursor(state.selection.main.head)
     }),
-  ], [vimEnabled, onCursor])
+  ], [path, vimEnabled, onCursor])
 
   useEffect(() => {
     // 內容和檢查時不同時，位置可能不存在

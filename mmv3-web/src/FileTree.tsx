@@ -1,4 +1,4 @@
-import { isInside, type Folder } from './files.ts'
+import { isInside, splitExtension, type Folder } from './files.ts'
 
 interface Props {
   folder: Folder
@@ -19,7 +19,7 @@ export default function FileTree(props: Props) {
       {folder.files.map(({ path, name }) => (
         <li key={path} className={`file-row ${path === current ? 'active' : ''}`}>
           <button className="file-name" title={path} aria-current={path === current} onClick={() => onOpen(path)}>
-            {name.replace(/\.mmv3$/, '')}<span className="opacity-50">.mmv3</span>
+            <FileName name={name} />
           </button>
           {errors.has(path) && <span className="badge text-bg-danger" title="錯誤數量">{errors.get(path)}</span>}
           <Action icon="⚑" label={path === start ? '取消起點' : '設為起點'} pinned={path === start}
@@ -45,6 +45,11 @@ export default function FileTree(props: Props) {
       ))}
     </ul>
   )
+}
+
+function FileName({ name }: { name: string }) {
+  const [title, extension] = splitExtension(name)
+  return <>{title}<span className="opacity-50">{extension}</span></>
 }
 
 function Action({ icon, label, pinned, onClick }: { icon: string; label: string; pinned?: boolean; onClick: () => void }) {

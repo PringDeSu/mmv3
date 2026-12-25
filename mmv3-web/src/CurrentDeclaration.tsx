@@ -1,6 +1,7 @@
 import { toJson, type CheckResult, type Declaration, type Diagnostic, type JsonDeclaration, type JsonLine, type JsonStatement, type JsonTerm } from 'mmv3'
+import type { Check } from 'mmv3-view'
 import { useMemo, useState } from 'react'
-import { citableNames, declarationAt, type Check } from './check.ts'
+import { citableNames, declarationAt } from './check.ts'
 import { DistinctVariables, Outcome, Term, TypeColor } from './display.tsx'
 import TeX from './TeX.tsx'
 

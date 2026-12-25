@@ -1,6 +1,7 @@
 import { normalizePath } from 'mmv3'
+import { isSource } from 'mmv3-view'
 
-/** 路徑（正規化後，例如 ch1/a1i.mmv3）→ 內容。資料夾只是路徑的一部分，所以沒有空資料夾。 */
+/** 路徑（正規化後，例如 ch1/a1i.mmv3.md）→ 內容。資料夾只是路徑的一部分，所以沒有空資料夾。 */
 export type Files = ReadonlyMap<string, string>
 
 /** 使用者可以自己修正的問題，message 會直接顯示。 */
@@ -17,11 +18,17 @@ export function toFolderPath(input: string): string {
   return path
 }
 
-/** 沒有寫 .mmv3 時會補上。 */
-export function toFilePath(input: string): string {
+/** 沒有寫 .mmv3 或 .mmv3.md 時，補上 extension。 */
+export function toFilePath(input: string, extension = '.mmv3.md'): string {
   if (/(^|\/)\s*$/.test(input)) throw new FileError('請輸入檔名')
   const path = toFolderPath(input)
-  return path.endsWith('.mmv3') ? path : `${path}.mmv3`
+  return isSource(path) ? path : path + extension
+}
+
+/** 分成名稱和副檔名（.mmv3 或 .mmv3.md）。 */
+export function splitExtension(path: string): [name: string, extension: string] {
+  const [extension] = /\.mmv3(\.md)?$/.exec(path) ?? ['']
+  return [path.slice(0, path.length - extension.length), extension]
 }
 
 /** target 是檔案時只有它自己，是資料夾時包含裡面的所有檔案。 */

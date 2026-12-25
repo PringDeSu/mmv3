@@ -1,4 +1,0 @@
-theorem a1i() { ph } = imp ps ph: by {
-  0: ax-1[ph: ph, ps: ps];
-  qed: ax-mp !0 @0;
-}
