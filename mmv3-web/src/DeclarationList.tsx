@@ -2,7 +2,7 @@ import { toJson, type JsonDeclaration } from 'mmv3'
 import type { Check } from 'mmv3-view'
 import { useDeferredValue, useMemo, useRef, useState } from 'react'
 import { searchDeclarations, useLastCheck, visibleDeclarations } from './check.ts'
-import { DistinctVariables, Outcome, Term, TypeColor } from './display.tsx'
+import { DistinctVariables, Outcome, Sentence, TypeColor } from './display.tsx'
 import { useSetting } from './store.ts'
 import TeX from './TeX.tsx'
 
@@ -86,9 +86,9 @@ function Row({ declaration, checked, onOpen }: { declaration: JsonDeclaration; c
         )}
         {statement && (
           <>
-            {statement.hyps.map((hyp, i) => <span key={i}>{i !== 0 && ', '}<Term term={hyp} /></span>)}
+            {statement.hyps.map((hyp, i) => <span key={i}>{i !== 0 && <span className="me-2">,</span>}<Sentence term={hyp} /></span>)}
             {statement.hyps.length !== 0 && <span className="mx-2 text-body-secondary">⇒</span>}
-            <Term term={statement.concl} />
+            <Sentence term={statement.concl} />
             <DistinctVariables groups={statement.dvars} />
           </>
         )}

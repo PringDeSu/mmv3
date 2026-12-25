@@ -1,11 +1,13 @@
 import type { JsonTerm } from 'mmv3'
+import { PROVABLE } from 'mmv3-view'
 import TeX from './TeX.tsx'
 
 // 列表裡每一種內容的顯示方式
 
-export function Term({ term }: { term: JsonTerm | null }) {
+/** hypothesis 或結論，前面有 ⊢，和卡片相同。 */
+export function Sentence({ term }: { term: JsonTerm | null }) {
   if (!term) return <span className="text-danger" title="還沒寫完或有錯，原因標在程式碼上">?</span>
-  return <span title={term.text}><TeX latex={term.latex} /></span>
+  return <span title={term.text}><TeX latex={PROVABLE + term.latex} /></span>
 }
 
 export function DistinctVariables({ groups }: { groups: JsonTerm[][] }) {
