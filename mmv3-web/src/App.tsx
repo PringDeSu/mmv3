@@ -2,9 +2,9 @@ import { findDefinition, type Check } from 'mmv3-view'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useCheck } from './check.ts'
 import DeclarationList from './DeclarationList.tsx'
-import Editor from './Editor.tsx'
+import Editor, { type EditorHandle } from './Editor.tsx'
 import {
-  createFile, deleteFiles, FileError, isInside, mergeFiles, moveFiles, movePath, splitExtension, toFilePath, toFolderPath, toTree,
+  createFile, deleteFiles, FileError, isInside, isMarkdown, mergeFiles, moveFiles, movePath, splitExtension, toFilePath, toFolderPath, toTree,
 } from './files.ts'
 import FileTree from './FileTree.tsx'
 import { lockKeyboard, useKeyboardLock } from './keyboardLock.ts'
@@ -15,11 +15,10 @@ import { updateProject, useProject, useSetting } from './store.ts'
 import { useDarkMode } from './theme.ts'
 import { fromZip, toZip } from './zip.ts'
 
-/** 打開一個檔案時要停在哪裡。 */
+/** 打開一個檔案時，編輯器的游標要停在哪裡。預覽會跟著捲動。 */
 interface Location {
   path: string
-  cursor?: number             // 編輯器的游標，沒有寫時是上次離開的位置
-  anchor?: string             // 預覽要捲動到哪裡
+  cursor?: number             // 沒有寫時是上次離開的位置
 }
 
 export default function App() {
@@ -28,6 +27,8 @@ export default function App() {
   const [target, setTarget] = useState<Omit<Location, 'path'>>({})
   const [visited, setVisited] = useState<Location[]>([])      // 每次跳走之前的位置，最近的在最後
   const cursor = useRef(0)
+  const [line, setLine] = useState<number>()                  // 游標在第幾行。剛打開檔案，還不知道時是 undefined
+  const editor = useRef<EditorHandle>(null)
   const [theme, setTheme] = useSetting('theme', 'system')
   const dark = useDarkMode(theme)
   const [vim, setVim] = useSetting('vim', '1')
@@ -68,10 +69,12 @@ export default function App() {
   const show = ({ path, ...target }: Location) => {
     setOpen(path)
     setTarget(target)
+    setLine(undefined)
   }
   /** 和 show 相同，但之後可以跳回現在的位置。 */
   const jump = (location: Location) => {
-    if (current !== undefined) setVisited([...visited, { path: current, cursor: cursor.current }])
+    const isSame = location.path === current && location.cursor === cursor.current
+    if (current !== undefined && !isSame) setVisited([...visited, { path: current, cursor: cursor.current }])
     show(location)
   }
   const previous = visited.findLastIndex(({ path }) => files.has(path))     // 略過已經刪除的檔案
@@ -92,7 +95,8 @@ export default function App() {
     const source = files.get(path)
     if (source === undefined) return alert(`沒有「${path}」這個檔案`)
     const cursor = anchorPosition(path, source, anchor)
-    if (path !== current || cursor !== undefined) jump({ path, anchor, cursor })
+    // 其他檔案沒有這個位置時從頭開始，和瀏覽器相同
+    if (path !== current || cursor !== undefined) jump({ path, cursor: cursor ?? 0 })
   }
   /** 編輯器裡的連結。預覽裡的由它自己處理。 */
   const followLink = (href: string) => {
@@ -201,11 +205,20 @@ export default function App() {
           ) : (
             <>
               <div className="flex-grow-1 overflow-hidden">
-                <Editor key={current} path={current} content={content} check={check} diagnostics={diagnostics} target={target}
-                  dark={dark} vimEnabled={vim === '1'} onChange={edit} onCursor={(position) => { cursor.current = position }}
-                  goToDefinition={goToDefinition} followLink={followLink} goBack={goBack} />
+                <Editor key={current} ref={editor} path={current} content={content} check={check} diagnostics={diagnostics} target={target}
+                  dark={dark} vimEnabled={vim === '1'} onChange={edit} goToDefinition={goToDefinition}
+                  followLink={followLink} goBack={goBack} onCursor={(position, line) => {
+                    cursor.current = position
+                    setLine(line)
+                  }} />
               </div>
-              <Status check={check} start={start} count={diagnostics.length} />
+              <footer className="d-flex gap-3 px-3 py-1 border-top small">
+                <Status check={check} start={start} count={diagnostics.length} />
+                {isMarkdown(current) && (
+                  <button className="btn btn-sm btn-link p-0 border-0 ms-auto text-decoration-none text-nowrap" title="Alt+Enter"
+                    onClick={() => editor.current?.insertBlock()}>+ mmv3 區塊</button>
+                )}
+              </footer>
             </>
           )}
         </main>
@@ -213,7 +226,7 @@ export default function App() {
         {current !== undefined && (
           <div className="pane border-start d-flex flex-column">
             <section className="preview-pane p-3" aria-label="預覽">
-              <Preview key={current} check={check} path={current} anchor={target.anchor} dark={dark} onOpen={openLink} />
+              <Preview key={current} check={check} path={current} line={line} dark={dark} onOpen={openLink} />
             </section>
             <section className="declaration-list border-top d-flex flex-column" aria-label="看得到的宣告">
               <DeclarationList check={check} file={current} onOpen={(path, cursor) => jump({ path, cursor })} />
@@ -228,18 +241,18 @@ export default function App() {
 function Status({ check, start, count }: { check: Check | undefined; start: string | undefined; count: number }) {
   const total = check?.result.diagnostics.length
   return (
-    <footer className="d-flex gap-3 px-3 py-1 border-top small" role="status">
+    <div className="d-flex gap-3" role="status">
       {!check ? <span className="text-body-secondary">檢查中…</span> : (
         <>
           {check.result.ok
-            ? <span className="text-success">✓ 沒有錯誤</span>
-            : <span className="text-danger">✗ {total} 個錯誤，這個檔案有 {count} 個</span>}
+            ? <span className="text-success text-nowrap">✓ 沒有錯誤</span>
+            : <span className="text-danger text-nowrap">✗ {total} 個錯誤，這個檔案有 {count} 個</span>}
           <span className="text-body-secondary">
             從 {check.entry} 開始檢查{start !== undefined && check.entry !== start && `（起點 ${start} 沒有用到這個檔案）`}
           </span>
         </>
       )}
-    </footer>
+    </div>
   )
 }
 

@@ -3,6 +3,7 @@ import MarkdownIt from 'markdown-it'
 import { normalizePath, syntaxTree } from 'mmv3'
 // 名稱是 use 開頭時，lint 會以為是 React Hook
 import { toPage, useMmv3 as addMmv3, type Check, type Page } from 'mmv3-view'
+import { isMarkdown } from './files.ts'
 
 // 把一個檔案排版成 HTML。內容可能來自別人的 ZIP，所以不能讓它執行任何程式
 
@@ -11,7 +12,7 @@ const md = createMarkdown()
 /** Markdown 是排版後的內容，其他檔案只有卡片。使用檢查時的內容，卡片才會和文字相符。 */
 export function toHtml(check: Check, path: string): string {
   const page = toPage(check, path)
-  if (path.endsWith('.mmv3.md')) return md.render(check.sources.get(path) ?? '', { page })
+  if (isMarkdown(path)) return md.render(check.sources.get(path) ?? '', { page })
   return page.cards.map(({ html }) => html).join('')
 }
 
@@ -19,6 +20,10 @@ export function toHtml(check: Check, path: string): string {
 function createMarkdown(): MarkdownIt {
   // html 不能設成 false：那樣會不認得註解，把藏在註解裡的區塊也顯示出來，但核心不會檢查它們
   const md = new MarkdownIt({ html: true, linkify: true })
+  // 每一段在原檔的第幾行，和卡片裡的相同
+  md.core.ruler.push('line', ({ tokens }) => {
+    for (const token of tokens) if (token.map && token.nesting !== -1) token.attrSet('data-line', String(token.map[0]))
+  })
   md.renderer.rules.html_block = md.renderer.rules.html_inline = (tokens, i) => {
     const { content } = tokens[i]
     return /^\s*<!--/.test(content) ? '' : md.utils.escapeHtml(content)

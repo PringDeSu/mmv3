@@ -2,7 +2,7 @@
 
 右邊的顯示欄改成和 [mmv3-vscode](../../mmv3-vscode/README.md) 相同的預覽：打開 `.mmv3.md` 時顯示排版後的 Markdown，其中的證明是卡片；打開 `.mmv3` 時顯示整個檔案的卡片。每個宣告一張卡片。
 
-這份文件比較兩邊的功能，並寫出每個功能大概怎麼做。共用的程式已經搬到 [mmv3-view](../../mmv3-view/README.md)。[前三個階段](#建議的順序)已經完成，第四階段還沒有開始。
+這份文件比較兩邊的功能，並寫出每個功能怎麼做。共用的程式已經搬到 [mmv3-view](../../mmv3-view/README.md)。[四個階段](#建議的順序)都已經完成。
 
 已經決定的事：
 
@@ -41,10 +41,10 @@
 | include 和 import 的連結、錯誤數量 | 在卡片上 | 在卡片和檔案列表上 | [完成](#4-預覽) |
 | 說明文字裡的 term 和引用 | 有，滑鼠移上去顯示敘述 | 有 | [完成](#5-說明文字裡的-term-和引用) |
 | 點連結跳到定理 | 有 | 有 | [完成](#6-連結) |
-| 預覽和編輯器同步捲動 | 內建 | 沒有 | [自己做](#7-跟著游標捲動) |
+| 預覽和編輯器同步捲動 | 內建 | 跟著游標，不依比例 | [完成](#7-跟著游標捲動) |
 | 行號前面的 ✓ 和 ✗ | 有 | 有 | [完成](#8-行號前面的符號) |
 | 跳到定義 | F12、Ctrl+點擊 | Ctrl+點擊、Vim 的 `gd` 和 Ctrl+] | [完成](#9-跳到定義) |
-| 新增區塊的 snippet | 有 | 沒有 | [搬](#10-新增-mmv3-區塊)，最後再做 |
+| 新增區塊 | 輸入 `mmv3` 的 snippet | Alt+Enter 或按鈕 | [完成](#10-新增-mmv3-區塊) |
 | 每行證明的結果、substitution、還缺什麼 | 在卡片上 | 在卡片上 | [完成](#4-預覽) |
 | 錯誤標示、上色、狀態列、深色模式 | 有 | 有 | 不用改 |
 | 列表與搜尋、檔案管理、ZIP、Vim | 沒有，或由 VS Code 提供 | 有 | 保留 |
@@ -112,7 +112,7 @@ const check = checkOpen([current], books, read, () => start).get(current)
 ```
 
 - 把同一個 `checks` Map 傳給 `checkOpen` 的最後一個參數，切換檔案時就不用重新檢查同一本書。檔案有改變時要換新的 Map。
-- `check.ts` 的 `Check` 和 `checkFrom` 換成 mmv3-view 的，`Check.loaded` 變成 `Check.sources`，內容是檢查時的原始碼，預覽需要它。其他函式留在這裡：列表會用到 `visibleDeclarations`，標示目前的宣告會用到 `declarationAt`。`citableNames` 跟著 `CurrentDeclaration.tsx` 一起刪除。
+- `check.ts` 的 `Check` 和 `checkFrom` 換成 mmv3-view 的，`Check.loaded` 變成 `Check.sources`，內容是檢查時的原始碼，預覽需要它。列表用到的 `visibleDeclarations` 留在這裡。`citableNames` 和 `declarationAt` 只有「目前的宣告」用到，已經刪除。
 
 ### 4. 預覽
 
@@ -189,30 +189,28 @@ md.renderer.rules.html_block = md.renderer.rules.html_inline = (tokens, i) =>
 
 ### 6. 連結
 
-在預覽的外層處理所有的點擊，分成三種：
+在預覽的外層處理所有的點擊，分成兩種：
 
-- `#mmv3-syl`：同一個檔案，捲動到那個 id。
-- `ch1/id.mmv3.md#mmv3-id`、`./base.mmv3`：其他檔案。以目前檔案的資料夾為準算出路徑，用 `openLink` 打開，編輯器的游標移到那個宣告，預覽更新後也捲動過去。
+- `#mmv3-syl`、`ch1/id.mmv3.md#mmv3-id`、`./base.mmv3`：以目前檔案的資料夾為準算出路徑，用 `openLink` 打開。它只移動編輯器的游標，預覽會[跟著捲動](#7-跟著游標捲動)，所以每個連結都可以用「返回」跳回來。
 - `https:` 等外部連結：在新的分頁打開。
 
-`.mmv3` 的定理連結是 `#L2`（第幾行），因為 VS Code 不能預覽它。這裡可以，所以改成捲動到那一行的卡片，也就是 `data-line="1"` 的元素（從 0 開始）。
+`.mmv3` 的定理連結是 `#L2`（第幾行），因為 VS Code 不能預覽它。這裡也支援這種寫法。
 
 ### 7. 跟著游標捲動
 
-卡片裡的每個宣告和每一行證明已經有 `data-line`。Markdown 的段落要自己加：
+卡片裡的每個宣告和每一行證明都有 `data-line`，也就是在原檔的第幾行。type、var 和 symbol 的是在這個階段加到 mmv3-view 的。Markdown 的段落在 `markdown.ts` 加上：
 
 ```ts
 md.core.ruler.push('line', ({ tokens }) => {
-  for (const token of tokens) if (token.map && token.nesting !== -1) {
-    token.attrSet('data-line', String(token.map[0]))
-    token.attrJoin('class', 'code-line')
-  }
+  for (const token of tokens) if (token.map && token.nesting !== -1) token.attrSet('data-line', String(token.map[0]))
 })
 ```
 
-- **編輯器 → 預覽**：`Editor` 的 `onCursor` 會回報游標的位置，目前只存在 `App` 的 ref 裡給「返回」用，要改成畫面會跟著更新的 state。游標移動時，找 `data-line` 不超過游標行號的最後一個元素。已經看得到就不捲動，否則畫面會一直跳。同時用 `declarationAt` 找出目前的宣告並標示。
+- **編輯器 → 預覽**：游標換行或檢查完時，找 `data-line` 不超過游標行號的最後一個元素，加上 `current` class。游標所在的宣告有藍色的外框，證明的那一行有底色，說明文字不標示。
+- 已經看得到就不捲動，否則畫面會一直跳。看不到時捲動到中間。自己捲動預覽之後，移動游標才會捲回來。
+- 還在檢查時不更新，因為畫面和編輯器的行號對不上。
 - **預覽 → 編輯器**：按兩下某個地方，游標跳到那一行，和 VS Code 相同。
-- 先不做依比例同步捲動，用起來不夠再說。
+- 沒有依比例同步捲動，用起來不夠再說。
 
 ### 8. 行號前面的符號
 
@@ -245,11 +243,15 @@ mapMode = MapMode.TrackAfter
 
 ### 10. 新增 mmv3 區塊
 
-自動完成目前是關閉的，不需要為了這個打開。加一個快捷鍵或按鈕，用 `@codemirror/autocomplete` 的 `snippet` 插入：
+只有 Markdown 需要。按 Alt+Enter，或編輯器下面的「+ mmv3 區塊」按鈕，之後可以直接在區塊裡輸入，Vim 也會進入 insert mode。
 
-````ts
-snippet('```mmv3\n${}\n```')
-````
+`language.ts` 的 `newBlock` 決定放在哪裡：
+
+- 游標在空的一行時，直接使用那一行；有文字時放在它下面，中間空一行。
+- 在清單裡時對齊清單的文字，區塊才會是清單的一部分。
+- 已經在區塊裡時，放在那個區塊下面。
+
+沒有使用 `@codemirror/autocomplete` 的 `snippet`，因為它只會插入文字，不會處理這些情況。
 
 ## 建議的順序
 
@@ -258,9 +260,9 @@ snippet('```mmv3\n${}\n```')
 1. **基礎**（完成）：安裝 mmv3-view、`.mmv3.md` 檔案、編輯 Markdown、檢查和起點（1–3）。
 2. **新的右欄**（完成）：預覽、term 和引用、連結（4–6），刪除「目前的宣告」。
 3. **編輯器**（完成）：✓ 和 ✗、跳到定義（8、9）。
-4. **使用起來更順**：跟著游標捲動、新增區塊（7、10）。
+4. **使用起來更順**（完成）：跟著游標捲動、新增區塊（7、10）。
 
-下載的大小增加約三分之一：JavaScript 壓縮後從 361 KB 變成 482 KB（壓縮前是 1,133 KB 和 1,423 KB）。主要是 Markdown 的編輯和排版。
+下載的大小增加約三分之一：JavaScript 壓縮後從 361 KB 變成 483 KB（壓縮前是 1,133 KB 和 1,426 KB）。主要是 Markdown 的編輯和排版。
 
 ## 怎麼確認結果
 

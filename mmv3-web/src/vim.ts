@@ -22,6 +22,12 @@ Vim.defineAction('follow', (cm) => {
 Vim.mapCommand('gd', 'action', 'follow', {}, { context: 'normal' })
 Vim.mapCommand('<C-]>', 'action', 'follow', {}, { context: 'normal' })
 
+/** 新增區塊後可以直接輸入，和 o 相同。沒有使用 Vim 時不做任何事。 */
+export function startInsert(view: EditorView): void {
+  const cm = getCM(view)
+  if (cm?.state.vim && !cm.state.vim.insertMode && !cm.state.vim.visualMode) Vim.handleKey(cm, 'i', 'user')
+}
+
 // 跳到定義之後，Ctrl+O 跳回來。沒有可以回去的位置時維持原本的作用：回到同一個檔案裡的上一個位置
 const goBack = EditorView.domEventHandlers({
   keydown: ({ ctrlKey, key }, view) => {

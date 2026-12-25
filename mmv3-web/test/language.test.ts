@@ -9,7 +9,7 @@ import { EditorState } from '@uiw/react-codemirror'
 registerHooks({
   resolve: (specifier, context, next) => next(specifier, specifier.startsWith('@lezer/') ? { ...context, parentURL: import.meta.url } : context),
 })
-const { languageFor, linkAt } = await import('../src/language.ts')
+const { languageFor, linkAt, newBlock } = await import('../src/language.ts')
 
 /** 在 | 的位置換行後，下一行的縮排。null 代表和目前這一行相同。 */
 function indentAfter(path: string, text: string): number | null {
@@ -69,4 +69,28 @@ test('游標所在的 Markdown 連結', () => {
   assert.equal(at('a.mmv3.md', '<https://|a.org>'), 'https://a.org')
   for (const text of ['見| [x](y)', '[x](y)|。', '[|x]', '`[|x](y)`', '```mmv3\n// [|x](y)\n```']) assert.equal(at('a.mmv3.md', text), undefined)
   assert.equal(at('a.mmv3', '// [|x](y)'), undefined)
+})
+
+test('新增 mmv3 區塊', () => {
+  /** 游標在 | 的位置時新增，結果裡的 | 是新的游標。 */
+  const add = (text: string) => {
+    const state = EditorState.create({ doc: text.replace('|', ''), selection: { anchor: text.indexOf('|') }, extensions: languageFor('a.mmv3.md') })
+    const after = state.update(newBlock(state)).state
+    const { head } = after.selection.main
+    return `${after.sliceDoc(0, head)}|${after.sliceDoc(head)}`
+  }
+  const block = '```mmv3\n|\n```'
+  assert.equal(add('|'), block)
+  assert.equal(add('a\n|\nb'), `a\n${block}\nb`)
+  assert.equal(add('a|b\n\nc'), `ab\n\n${block}\n\nc`)
+  // 清單的一部分
+  const inList = '  ```mmv3\n  |\n  ```'
+  assert.equal(add('- 公理|：\n- b'), `- 公理：\n\n${inList}\n- b`)
+  assert.equal(add('- 公理：\n\n  |'), `- 公理：\n\n${inList}`)
+  assert.equal(add('  1. a|'), `  1. a\n\n     \`\`\`mmv3\n     |\n     \`\`\``)
+  // 在其他區塊裡
+  for (const text of ['|```mmv3\nvar\n\n```\nb', '```mmv3|\nvar\n\n```\nb', '```mmv3\nv|ar\n\n```\nb', '```mmv3\nvar\n|\n```\nb', '```mmv3\nvar\n\n```|\nb']) {
+    assert.equal(add(text), `\`\`\`mmv3\nvar\n\n\`\`\`\n\n${block}\nb`)
+  }
+  assert.equal(add('- a\n\n|  ```text\n  x\n  ```'), `- a\n\n  \`\`\`text\n  x\n  \`\`\`\n\n${inList}`)
 })

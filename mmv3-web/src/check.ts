@@ -6,15 +6,6 @@ import { compareNames, type Files } from './files.ts'
 const DELAY = 300             // 停止輸入多久後檢查
 
 /**
- * 游標前面最近的宣告，都沒有時是檔案的第一個。
- * 不能只找範圍包含游標的：寫到一半時，範圍只到最後一個字，游標常常在它後面的空白。
- */
-export function declarationAt({ declarations }: CheckResult, file: string, cursor: number): Declaration | undefined {
-  const own = declarations.filter((declaration) => declaration.file === file)
-  return own.findLast(({ range }) => range.from <= cursor) ?? own[0]
-}
-
-/**
  * file 看得到的宣告，最近的在最前面。
  * 章節檔自己沒有看得到的檔案，所以列出全部。沒有名稱的宣告不能引用，不列出。
  */

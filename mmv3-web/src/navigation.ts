@@ -4,7 +4,7 @@ import { linkAt } from './language.ts'
 // 編輯器裡跳到定義、打開連結和跳回來。Vim 的按鍵在 vim.ts
 
 export interface Navigation {
-  onCursor: (position: number) => void
+  onCursor: (position: number, line: number) => void       // line 從 0 開始
   goToDefinition: (position: number) => boolean       // 沒有定義時是 false
   followLink: (href: string) => void
   goBack: () => boolean       // 沒有可以回去的位置時是 false
@@ -34,5 +34,7 @@ export const clickToDefinition = EditorView.domEventHandlers({
 })
 
 export const reportCursor = EditorView.updateListener.of(({ view, selectionSet, docChanged, state }) => {
-  if (selectionSet || docChanged) navigation.get(view)?.onCursor(state.selection.main.head)
+  if (!selectionSet && !docChanged) return
+  const { head } = state.selection.main
+  navigation.get(view)?.onCursor(head, state.doc.lineAt(head).number - 1)
 })

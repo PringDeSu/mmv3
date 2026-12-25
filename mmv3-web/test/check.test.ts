@@ -1,21 +1,10 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { checkFrom } from 'mmv3-view'
-import { declarationAt, searchDeclarations, visibleDeclarations } from '../src/check.ts'
+import { searchDeclarations, visibleDeclarations } from '../src/check.ts'
 
 const base = 'type wff #0000ff;\nvar wff ph() = "x";\n'
 const check = (files: Map<string, string>, entry: string) => checkFrom(entry, (path) => files.get(path))!
-
-test('游標所在的宣告', () => {
-  const source = `// 註解\n${base}\ntheorem t() { ph } = ph: by {\n  \n`
-  const { result } = check(new Map([['a.mmv3', source]]), 'a.mmv3')
-  const nameAt = (cursor: number) => declarationAt(result, 'a.mmv3', cursor)?.name
-  assert.equal(nameAt(0), 'wff')
-  assert.equal(nameAt(source.indexOf('var')), 'ph')
-  assert.equal(nameAt(source.indexOf('var') - 1), 'wff')
-  assert.equal(nameAt(source.length), 't')      // 寫到一半，游標在最後一個字後面
-  assert.equal(declarationAt(result, 'b.mmv3', 0), undefined)
-})
 
 test('列出看得到的宣告，最近的在最前面', () => {
   const { result } = check(new Map([

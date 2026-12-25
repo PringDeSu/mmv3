@@ -31,6 +31,10 @@ export function splitExtension(path: string): [name: string, extension: string] 
   return [path.slice(0, path.length - extension.length), extension]
 }
 
+export function isMarkdown(path: string): boolean {
+  return splitExtension(path)[1] === '.mmv3.md'
+}
+
 /** target 是檔案時只有它自己，是資料夾時包含裡面的所有檔案。 */
 export function isInside(path: string, target: string): boolean {
   return path === target || path.startsWith(`${target}/`)

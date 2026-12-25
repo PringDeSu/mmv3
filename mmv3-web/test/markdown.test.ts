@@ -14,7 +14,7 @@ function render(source: string): string {
 
 test('區塊變成卡片，說明文字裡的 term 和引用變成公式和連結', () => {
   const html = render(`# 標題\n\n由 \`@ax\` 得到 \`$ph\`：\n\n- 清單\n\n  ${block('theorem t() {} = ph: by { qed: ax[..]; }').replaceAll('\n', '\n  ')}`)
-  assert.match(html, /<h1>標題<\/h1>/)
+  assert.match(html, /<h1[^>]*>標題<\/h1>/)
   assert.match(html, /id="mmv3-t"/)
   assert.match(html, /<a href="base.mmv3#L3"/)
   assert.match(html, /class="mmv3-inline"><span class="mmv3-tex"/)
@@ -44,7 +44,7 @@ ${block('axiom <img src=x onerror=alert(9)>')}`)
 test('註解裡的區塊不顯示，和檢查的結果相同', () => {
   const html = render(`<!--\n${block('axiom old() {} = ph;')}\n${block('axiom old2() {} = ph;')}-->\n\n前 <!-- 註解 --> 後`)
   assert.doesNotMatch(html, /old|註解|&lt;/)
-  assert.match(html, /<p>前 {2}後<\/p>/)
+  assert.match(html, /<p[^>]*>前 {2}後<\/p>/)
 })
 
 test('數學式，巨集不會影響下一個檔案', () => {
@@ -56,7 +56,7 @@ test('數學式，巨集不會影響下一個檔案', () => {
 
 test('檔名不會變成外部連結，網址會', () => {
   const html = render('見 base.mmv3.md 和 https://a.org')
-  assert.match(html, /<p>見 base.mmv3.md 和 <a href="https:\/\/a.org">/)
+  assert.match(html, /<p[^>]*>見 base.mmv3.md 和 <a href="https:\/\/a.org">/)
 })
 
 test('連結指到的檔案和位置', () => {
@@ -83,4 +83,14 @@ test('連結的 anchor 在檔案的哪個位置', () => {
     assert.equal(position('L3'), source.split('\n', 2).join('\n').length + 1)
     for (const anchor of ['', 'mmv3-x', 'mmv3-nope', 'ph']) assert.equal(position(anchor), undefined)     // x 是某一行證明
   }
+})
+
+test('每一段和每個宣告都有行號', () => {
+  const lines = (html: string) => [...html.matchAll(/<(\w+)[^>]* data-line="(\d+)"/g)].map(([, tag, line]) => `${tag}:${line}`)
+  // 前三行是 import 的區塊
+  assert.deepEqual(
+    lines(render(`# a\n\nb\nc\n\n- d\n\n${block('var wff x() = "x";\naxiom y() {} = ph;')}`)),
+    ['div:0', 'div:1', 'h1:3', 'p:5', 'ul:8', 'li:8', 'div:10', 'div:11', 'div:12'],
+  )
+  assert.deepEqual(lines(toHtml(checkFrom('base.mmv3', () => base)!, 'base.mmv3')), ['div:0', 'div:1', 'div:2'])
 })

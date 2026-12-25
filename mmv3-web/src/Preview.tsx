@@ -4,27 +4,31 @@ import { useLayoutEffect, useMemo, useRef, type MouseEvent } from 'react'
 import { useLastCheck } from './check.ts'
 import { resolveLink, toHtml } from './markdown.ts'
 
+// 上次打開連結的時間。按兩下連結時，第二下會點到打開之後的內容，不能當成「跳到那一行」
+let followedAt = -Infinity
+
 interface Props {
   check: Check | undefined      // undefined 代表還在檢查
   path: string
-  anchor: string | undefined    // 打開之後捲動到哪裡
+  line: number | undefined      // 編輯器的游標在第幾行，從 0 開始。還不知道時是 undefined
   dark: boolean
   onOpen: (path: string, anchor: string) => void
 }
 
-/** 整個檔案排版後的內容。換檔案時要用 key 重新建立，才會從 anchor 或最上面開始。 */
-export default function Preview({ check, path, anchor, dark, onOpen }: Props) {
+/** 整個檔案排版後的內容，跟著編輯器的游標捲動。換檔案時要用 key 重新建立，才會從最上面開始。 */
+export default function Preview({ check, path, line, dark, onOpen }: Props) {
   const page = useRef<HTMLDivElement>(null)
-  const target = useRef(anchor)         // 還沒捲動過去的位置
   const last = useLastCheck(check)
   const html = useMemo(() => last && toHtml(last, path), [last, path])
 
   useLayoutEffect(() => {
-    if (html === undefined) return
-    update(page.current!, html)
-    if (target.current !== undefined) scrollTo(page.current!, target.current)
-    target.current = undefined
+    if (html !== undefined) update(page.current!, html)
   }, [html])
+
+  useLayoutEffect(() => {
+    // 檢查完之前，畫面和編輯器的行號對不上
+    if (check && line !== undefined) follow(page.current!, line)
+  }, [check, line])
 
   const followLink = (event: MouseEvent) => {
     const link = (event.target as Element).closest('a')
@@ -36,12 +40,19 @@ export default function Preview({ check, path, anchor, dark, onOpen }: Props) {
       return
     }
     event.preventDefault()
-    if (found.path === path) scrollTo(page.current!, found.anchor)
-    else onOpen(found.path, found.anchor)
+    followedAt = event.timeStamp
+    onOpen(found.path, found.anchor)
+  }
+
+  /** 按兩下時，編輯器的游標跳到那一行。 */
+  const goToLine = ({ target, timeStamp }: MouseEvent) => {
+    if (timeStamp - followedAt < 500) return
+    const line = (target as Element).closest<HTMLElement>('[data-line]')?.dataset.line
+    if (line !== undefined) onOpen(path, `L${Number(line) + 1}`)
   }
 
   return (
-    <article className={`preview ${dark ? 'vscode-dark' : ''}`} aria-busy={!check} onClick={followLink}>
+    <article className={`preview ${dark ? 'vscode-dark' : ''}`} aria-busy={!check} onClick={followLink} onDoubleClick={goToLine}>
       {html === undefined && <p className="text-body-secondary">檢查中…</p>}
       {/* 內容由 morphdom 更新，React 不能在裡面放東西 */}
       <div ref={page} />
@@ -63,9 +74,18 @@ function update(page: HTMLElement, html: string): void {
   })
 }
 
-/** Markdown 的定理有 id；.mmv3 的是 L 加上行號，因為 VS Code 用編輯器打開它。找不到時不捲動。 */
-function scrollTo(page: HTMLElement, anchor: string): void {
-  if (anchor === '') return
-  const [, line] = /^L(\d+)$/.exec(anchor) ?? []
-  page.querySelector(line ? `[data-line="${Number(line) - 1}"]` : `#${CSS.escape(anchor)}`)?.scrollIntoView()
+/** 標出原檔第 line 行的內容，看不到時捲動過去。 */
+function follow(page: HTMLElement, line: number): void {
+  const current = [...page.querySelectorAll<HTMLElement>('[data-line]')].findLast(({ dataset }) => Number(dataset.line) <= line)
+  page.querySelector('.current')?.classList.remove('current')
+  current?.classList.add('current')
+
+  const pane = page.closest('.preview-pane')!
+  if (!current) return pane.scrollTo(0, 0)
+  const { top, bottom, height } = pane.getBoundingClientRect()
+  const shown = current.getBoundingClientRect()
+  // 比畫面還高的，例如很長的程式碼，看得到一部分就好
+  const isTall = shown.height > height
+  const isVisible = isTall ? shown.bottom > top && shown.top < bottom : shown.top >= top && shown.bottom <= bottom
+  if (!isVisible) current.scrollIntoView({ block: isTall ? 'start' : 'center' })
 }

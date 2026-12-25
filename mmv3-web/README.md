@@ -4,7 +4,7 @@ mmv3 的 playground：在瀏覽器裡寫定理、即時檢查，並用 KaTeX 顯
 
 支援 `.mmv3`，以及在 Markdown 裡寫證明的 `.mmv3.md`（[規則](../mmv3/docs/markdown.md)）。
 
-語言核心在 [mmv3](../mmv3)，和 mmv3-vscode 共用的程式在 [mmv3-view](../mmv3-view)，這裡只有介面。規劃見 [docs/plan.md](docs/plan.md)，目前正在[搬 mmv3-vscode 的功能](docs/from-vscode.md)。
+語言核心在 [mmv3](../mmv3)，和 mmv3-vscode 共用的程式在 [mmv3-view](../mmv3-view)，這裡只有介面。規劃見 [docs/plan.md](docs/plan.md)，預覽和跳到定義等功能見[從 mmv3-vscode 搬過來的功能](docs/from-vscode.md)。
 
 ```bash
 (cd ../mmv3 && npm install && npm run build)   # 核心要先 build，之後每次修改核心也要重新 build

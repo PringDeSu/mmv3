@@ -137,9 +137,13 @@ button.file-name,
   --vscode-testing-iconPassed: var(--bs-success-text-emphasis);
 }
 
-/* 點連結捲動過去時，上面留一點空間 */
-.preview [data-line] {
-  scroll-margin-top: 1.5rem;
+/* 編輯器的游標所在的宣告和證明。說明文字不標示 */
+.preview .mmv3-card:is(.current, :has(.current)) {
+  border-color: var(--bs-primary);
+}
+
+.preview .mmv3-line.current {
+  background: var(--bs-primary-bg-subtle);
 }
 
 /* Bootstrap 的標題對這一欄來說太大 */

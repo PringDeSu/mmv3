@@ -1,13 +1,14 @@
 import { historyField } from '@codemirror/commands'
 import { linter, setDiagnostics } from '@codemirror/lint'
-import CodeMirror, { EditorSelection, EditorView, lineNumbers, Prec } from '@uiw/react-codemirror'
+import CodeMirror, { EditorSelection, EditorView, keymap, lineNumbers, Prec } from '@uiw/react-codemirror'
 import type { Diagnostic, Range } from 'mmv3'
 import { outcomes, type Check } from 'mmv3-view'
-import { useEffect, useMemo, useState } from 'react'
-import { languageFor } from './language.ts'
+import { useEffect, useImperativeHandle, useMemo, useState, type Ref } from 'react'
+import { isMarkdown } from './files.ts'
+import { languageFor, newBlock } from './language.ts'
 import { clickToDefinition, navigation, reportCursor, type Navigation } from './navigation.ts'
 import { outcomeGutter, showOutcomes } from './outcomes.ts'
-import { vimMode } from './vim.ts'
+import { startInsert, vimMode } from './vim.ts'
 
 // 游標移動時會更新，靠的是 basicSetup 的 highlightActiveLineGutter
 const relativeLineNumbers = lineNumbers({
@@ -23,7 +24,20 @@ const basicSetup = { lineNumbers: false, foldGutter: false, autocompletion: fals
 const states = new Map<string, { doc: string }>()
 const stateFields = { history: historyField }
 
+/** 新增 mmv3 區塊，之後可以直接在裡面輸入。只有 Markdown 需要。 */
+function insertBlock(view: EditorView): boolean {
+  view.dispatch(newBlock(view.state))
+  view.focus()
+  startInsert(view)
+  return true
+}
+
+export interface EditorHandle {
+  insertBlock: () => void
+}
+
 interface Props extends Navigation {
+  ref: Ref<EditorHandle>
   path: string
   content: string
   check: Check | undefined                // undefined 代表還在檢查
@@ -36,7 +50,7 @@ interface Props extends Navigation {
 
 /** 換檔案時要用 key 重新建立，否則復原會回到前一個檔案的內容。 */
 export default function Editor({
-  path, content, check, diagnostics, target, dark, vimEnabled, onChange, onCursor, goToDefinition, followLink, goBack,
+  ref, path, content, check, diagnostics, target, dark, vimEnabled, onChange, onCursor, goToDefinition, followLink, goBack,
 }: Props) {
   const [view, setView] = useState<EditorView>()
   const [initialState] = useState(() => {
@@ -55,7 +69,10 @@ export default function Editor({
     linter(null),
     clickToDefinition,
     reportCursor,
+    isMarkdown(path) ? keymap.of([{ key: 'Alt-Enter', run: insertBlock }]) : [],
   ], [path, vimEnabled])
+
+  useImperativeHandle(ref, () => ({ insertBlock: () => void (view && insertBlock(view)) }), [view])
 
   // 要在下面移動游標之前
   useEffect(() => {

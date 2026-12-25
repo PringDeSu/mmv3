@@ -1,8 +1,9 @@
 import { markdown } from '@codemirror/lang-markdown'
 import { indentService, languageDataProp, LanguageSupport, LRLanguage, syntaxTree } from '@codemirror/language'
 import { styleTags, tags } from '@lezer/highlight'
-import { EditorView, type EditorState, type Extension } from '@uiw/react-codemirror'
+import { EditorView, type EditorState, type Extension, type TransactionSpec } from '@uiw/react-codemirror'
 import { parser } from 'mmv3'
+import { isMarkdown } from './files.ts'
 
 // 節點的名稱見 ../mmv3/src/syntax/mmv3.grammar
 const language = LRLanguage.define({
@@ -45,6 +46,27 @@ export function linkAt(state: EditorState, pos: number): string | undefined {
   return url ? state.sliceDoc(url.from, url.to).replace(/^<|>$/g, '') : undefined
 }
 
+/** 在 Markdown 裡新增一個 mmv3 區塊，游標在裡面。這一行有文字時放在它下面，在其他區塊裡時放在那個區塊下面。 */
+export function newBlock(state: EditorState): TransactionSpec {
+  const current = state.doc.lineAt(state.selection.main.head)
+  const inner = syntaxTree(state).resolveInner(current.to, -1)
+  let block: typeof inner | null = inner
+  while (block && block.name !== 'FencedCode') block = block.parent
+
+  const { from, to, text } = block ? state.doc.lineAt(block.to) : current
+  // 在清單裡時對齊它的文字，才會是清單的一部分
+  const indent = /^\s*(([-*+]|\d+[.)])\s+)?/.exec(text)![0].replace(/\S/g, ' ')
+  const isEmpty = text.trim() === ''
+  const start = isEmpty ? from : to
+  const opening = `${isEmpty ? '' : '\n\n'}${indent}\`\`\`mmv3\n${indent}`
+  return {
+    changes: { from: start, to, insert: `${opening}\n${indent}\`\`\`` },
+    selection: { anchor: start + opening.length },
+    scrollIntoView: true,
+    userEvent: 'input',
+  }
+}
+
 // 依還沒關閉的括號縮排。寫到一半時語法樹常常不完整，所以直接看文字，從最近的宣告開始算
 const indentation = indentService.of((context, pos) => {
   const source = sourceAt(context.state, pos)
@@ -77,5 +99,5 @@ const mmv3Markdown = [
 
 /** 依副檔名決定語言，和核心的規則相同。 */
 export function languageFor(path: string): Extension {
-  return path.endsWith('.mmv3.md') ? mmv3Markdown : mmv3
+  return isMarkdown(path) ? mmv3Markdown : mmv3
 }
