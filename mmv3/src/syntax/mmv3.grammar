@@ -4,6 +4,10 @@
 // 章節檔只能有 include，普通檔不能有。混用時由 check.ts 回報，訊息比語法錯誤清楚
 @top Program { (IncludeDef | ImportDef)* Declaration* }
 
+// Markdown 說明文字裡的 `$imp ph ps` 和 `@syl`，不含開頭的符號，見 docs/markdown.md
+@top InlineTerm { sentence }
+@top InlineCite { Cite { identifier } }
+
 IncludeDef { IncludeKeyword RawString ("," RawString)* ","? ";" }
 
 ImportDef { ImportKeyword RawString ("," RawString)* ","? ";" }

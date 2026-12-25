@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { checkProject } from "../src/check.ts";
-import { codeBlocks } from "../src/markdown.ts";
+import { checkProject, syntaxTree } from "../src/check.ts";
+import { codeBlocks, readDocument } from "../src/markdown.ts";
+import { show } from "../src/sentence.ts";
 
 const base = 'type wff #000000; var wff ph() = "p"; axiom ax() {} = ph;';
 const theorem = (name: string, cite: string) => `theorem ${name}() {} = ph: by { qed: ${cite}[ph: ph]; }`;
@@ -97,12 +98,98 @@ test("章節檔可以分成很多區塊，也可以包含沒有區塊的檔案",
   assert.deepEqual(check({ ...files, "main.mmv3.md": `${chapter}\n${block(theorem("b", "a"))}` }).errors, [["main.mmv3.md", "CHAPTER_CONTENT", "b"]]);
 });
 
+// 說明文字裡的 term 和引用
+
+/** 每個行內物件的 text，和它的內容在原檔的樣子。每一段以 | 分開。 */
+function inlines(source: string, path = "a.mmv3.md"): [string, string][] {
+  return readDocument(path, source).inlines.map(({ text, content }) => [text, content.map(({ from, to }) => source.slice(from, to)).join("|")]);
+}
+
+test("以 $ 或 @ 開頭的行內程式碼是 term 或引用", () => {
+  assert.deepEqual(inlines("由 `@syl` 和 `$imp ph ps` 得到 `imp`"), [["@syl", "syl"], ["$imp ph ps", "imp ph ps"]]);
+  assert.deepEqual(inlines("# `$a`\n\n- **`@b`** [`$c`](x)\n\n| `$d` |\n|---|").map(([text]) => text), ["$a", "@b", "$c", "$d"]);
+  // 依 CommonMark，前後都有空白時各去掉一個，所以只在前面多一個空白的是一般的程式碼
+  assert.deepEqual(inlines("`` $a `` ` @b ` ` $HOME` `  $c  `"), [["$a", "a "], ["@b", "b "]]);
+  assert.deepEqual(inlines("`$` `@` `$ ` `a$b` \\`$a` <!-- `$a` --> $a$\n\n    `$a`\n\n```text\n`$a`\n```"), []);
+  assert.deepEqual(inlines("`$a`", "a.mmv3"), []);
+});
+
+test("行內物件跨越很多行時，不包含引用的 >", () => {
+  for (const newline of ["\n", "\r\n"]) {
+    const source = ["> 由 `$imp ph", "> ps`", "", "- `@", "  ax`"].join(newline);
+    assert.deepEqual(inlines(source), [["$imp ph ps", `imp ph${newline}| ps`], ["@ ax", `${newline}  ax`]]);
+  }
+});
+
+const logic = `${base} var wff ps() = "q"; wff imp(wff, wff) = "$0 -> $1";`;
+
+/** 每個行內物件的檔案、text 和結果，以及錯誤。 */
+function checkInlines(files: Record<string, string>, entry = "main.mmv3.md") {
+  const result = checkProject(entry, (path) => files[path]);
+  return {
+    ok: result.ok,
+    inlines: result.inlines.map((inline) => [inline.file, inline.text,
+      inline.kind === "term" ? inline.term && show(inline.term) : inline.statement && `${inline.statement.file} ${inline.statement.ok}`]),
+    errors: result.diagnostics.map(({ file, code, range }) => [file, code, files[file]!.slice(range.from, range.to)]),
+    failed: result.declarations.filter(({ ok }) => !ok).map(({ name }) => name),
+  };
+}
+
+test("行內物件可以使用整本書的名稱，不受順序和 import 限制", () => {
+  const files = {
+    "main.mmv3.md": `目標是 \`@t\`\n${block('include "./a.mmv3.md", "./b.mmv3";')}`,
+    "a.mmv3.md": `\`$imp ph (ps)\` 和 \`@late\`\n${block(`import "./lib.mmv3.md"; ${logic}`)}`,
+    "b.mmv3": `${theorem("t", "ax")} axiom late() {} = ps;`,
+    "lib.mmv3.md": `\`$ps\`\n${block("type nat #000000;")}`,
+  };
+  assert.deepEqual(checkInlines(files), {
+    ok: true, errors: [], failed: [],
+    inlines: [["main.mmv3.md", "@t", "b.mmv3 true"], ["lib.mmv3.md", "$ps", "ps"], ["a.mmv3.md", "$imp ph (ps)", "imp ph ps"], ["a.mmv3.md", "@late", "b.mmv3 true"]],
+  });
+});
+
+test("行內物件有錯時，位置在原檔裡，不影響宣告", () => {
+  const terms = ["$imp ph", "$imp ph ps ch", "$nope", "$(ph", "$ph;", "@nope", "@types/node", "@ax"];
+  const source = `${terms.map((text) => `\`${text}\``).join("\n")}\n\n${block(logic)}\n> \`$imp ph\n> nope\``;
+  const { ok, inlines, errors, failed } = checkInlines({ "main.mmv3.md": source });
+  assert.deepEqual([ok, failed], [false, []]);
+  assert.deepEqual(inlines.map(([, text, result]) => [text, result]), [
+    ...terms.slice(0, -1).map((text) => [text, undefined]), ["@ax", "main.mmv3.md true"], ["$imp ph nope", undefined],
+  ]);
+  assert.deepEqual(errors.map(([, code, text]) => [code, text]), [
+    ["TERM_ARITY", "imp"], ["TERM_EXTRA", "ch"], ["UNKNOWN_SYMBOL", "nope"], ["SYNTAX_ERROR", ""], ["SYNTAX_ERROR", ";"],
+    ["UNKNOWN_STATEMENT", "nope"], ["SYNTAX_ERROR", "/"], ["UNKNOWN_SYMBOL", "nope"],
+  ]);
+});
+
+test("引用還沒通過的定理不算錯，名稱重複時選通過的", () => {
+  const bad = "theorem t() {} = ph: by { qed: nope; }";
+  const mention = (source: string) => checkInlines({ "main.mmv3.md": `\`@t\`\n${block(`${logic} ${source}`)}` });
+  assert.deepEqual(mention(bad).inlines, [["main.mmv3.md", "@t", "main.mmv3.md false"]]);
+  assert.deepEqual(mention(bad).errors, [["main.mmv3.md", "UNKNOWN_STATEMENT", "nope"]]);
+  assert.deepEqual(mention("theorem t() {} = ph: by {").inlines, [["main.mmv3.md", "@t", "main.mmv3.md false"]]);
+  assert.deepEqual(mention(`${bad} ${theorem("t", "ax")}`).inlines, [["main.mmv3.md", "@t", "main.mmv3.md true"]]);
+  // symbol 有錯時不知道它的內容，不能使用
+  assert.deepEqual(checkInlines({ "main.mmv3.md": `\`$x\`\n${block('wff x() = "x";')}` }).errors.map(([, code]) => code), ["UNKNOWN_SYMBOL", "UNKNOWN_TYPE"]);
+});
+
+test("語法樹包含區塊和行內物件，位置是原檔的位置", () => {
+  const source = `由 \`@syl\` 得到\n\n> \`\`\`mmv3\n> theorem t() {\n> } = imp ph: by { qed: ax !0; }\n> \`\`\`\n\n\`$(ps)\` ${block("x")}`;
+  const names: string[] = [];
+  syntaxTree("a.mmv3.md", source).iterate({
+    enter: ({ name, from, to, node }) => { if (/^(Cite|Symbol|Arg)$/.test(name)) names.push(`${node.parent!.name}/${name} ${source.slice(from, to)}`); },
+  });
+  assert.deepEqual(names, ["InlineCite/Cite syl", "Assertion/Symbol imp", "Assertion/Symbol ph", "ProofLine/Cite ax", "ProofLine/Arg !0", "InlineTerm/Symbol ps"]);
+  assert.equal(syntaxTree("a.mmv3", "type a #000000;").topNode.firstChild?.name, "Program");
+});
+
 test("寫到一半的 Markdown 不會 throw，位置都在檔案裡", () => {
   const read = (path: string) => readFileSync(new URL(`fixtures/${path}`, import.meta.url), "utf8");
   for (const source of [read("valid/markdown-book/base.mmv3.md"), read("invalid/markdown.mmv3.md")]) {
     for (let end = 0; end <= source.length; end++) {
-      const { declarations, diagnostics } = checkProject("a.mmv3.md", () => source.slice(0, end));
-      for (const { range } of [...declarations, ...diagnostics]) assert.ok(0 <= range.from && range.from <= range.to && range.to <= end);
+      const { declarations, diagnostics, inlines } = checkProject("a.mmv3.md", () => source.slice(0, end));
+      for (const { range } of [...declarations, ...diagnostics, ...inlines]) assert.ok(0 <= range.from && range.from <= range.to && range.to <= end);
+      for (const { name, nameRange } of declarations) assert.equal(nameRange && source.slice(nameRange.from, nameRange.to), name);
     }
   }
 });

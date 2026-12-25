@@ -10,7 +10,7 @@ var wff ps() = "\psi";
 var wff ch() = "\chi";
 ```
 
-唯一的連接詞是蘊涵 $\varphi \rightarrow \psi$：
+唯一的連接詞是蘊涵 `$imp ph ps`，讀作「如果 `$ph` 則 `$ps`」：
 
 ```mmv3
 wff imp(wff, wff) = "( $0 \rightarrow $1 )";

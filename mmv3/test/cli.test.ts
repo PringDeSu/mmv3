@@ -58,7 +58,9 @@ test("Markdown 檔案，行號與欄號是原檔的位置", () => {
     `${broken}:6:17: UNKNOWN_SYMBOL: unknown symbol "nope"`,
     `${broken}:13:5: UNKNOWN_SYMBOL: unknown symbol "nope"`,
     `${broken}:20:29: SYNTAX_ERROR: something is missing here`,
-    `${broken}: failed (3 errors)`,
+    `${broken}:27:10: UNKNOWN_SYMBOL: unknown symbol "imp"`,
+    `${broken}:27:25: UNKNOWN_STATEMENT: unknown statement "nope"`,
+    `${broken}: failed (5 errors)`,
   ]);
 });
 

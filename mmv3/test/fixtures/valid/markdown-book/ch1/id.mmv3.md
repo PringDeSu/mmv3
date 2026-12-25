@@ -1,6 +1,6 @@
 ## 同一律
 
-只用 `ax-1` 和 `ax-2` 就能證明 $\varphi \rightarrow \varphi$。
+只用 `@ax-1` 和 `@ax-2` 就能證明 `$imp ph ph`。
 
 ```mmv3
 theorem id() {} = imp ph ph: by {

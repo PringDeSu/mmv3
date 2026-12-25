@@ -4,5 +4,5 @@ import * as api from "../src/index.ts";
 
 // 其他 repo 會用到這些名稱，增減時要一併考慮它們
 test("對外的 API", () => {
-  assert.deepEqual(Object.keys(api).sort(), ["check", "checkProject", "codeBlocks", "fileLinks", "normalizePath", "parser", "resolvePath", "show", "toJson"]);
+  assert.deepEqual(Object.keys(api).sort(), ["check", "checkProject", "codeBlocks", "fileLinks", "normalizePath", "parser", "resolvePath", "show", "syntaxTree", "toJson"]);
 });

@@ -9,6 +9,7 @@ export interface Declaration {
   kind: "type" | "symbol" | "axiom" | "theorem";
   name?: string;
   range: Range;
+  nameRange?: Range;          // 名稱的位置，有 name 時才有
   ok: boolean;                // theorem 為 true 時，代表 kernel 已接受它的證明
   // 依 kind 只會有其中一個。type 和 symbol 有錯、沒進 Env 時也不會有
   type?: Type;
@@ -97,6 +98,14 @@ export class Elaborator {
     return { declarations, diagnostics: this.#diagnostics };
   }
 
+  /** 說明文字裡的 term，不影響任何宣告。可以使用所有檔案的 symbol，所以要在它們都處理完之後才呼叫。 */
+  readTerm(file: string, sentence: Sentence): { term: Term | undefined; diagnostics: Diagnostic[] } {
+    this.#file = file;
+    this.#scope = { isVisible: () => true, declaredIn: () => undefined };
+    this.#diagnostics = [];
+    return { term: this.#readSentence(sentence), diagnostics: this.#diagnostics };
+  }
+
   #declare(decl: Decl): Declaration {
     const kind = decl.kind !== "statement" ? decl.kind : decl.isAxiom ? "axiom" : "theorem";
     const before = this.#diagnostics.length;
@@ -117,6 +126,7 @@ export class Elaborator {
     }
     const name = decl.name?.text;
     const declaration: Declaration = { file: this.#file, kind, name, range: { from: decl.from, to: decl.to }, ok };
+    if (decl.name) declaration.nameRange = { from: decl.name.from, to: decl.name.to };
     if (reading) declaration.statement = reading.detail;
     else if (complete && kind === "type") declaration.type = this.#env.findType(name!);
     else if (complete) declaration.symbol = this.#env.findSymbol(name!);

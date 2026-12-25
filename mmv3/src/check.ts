@@ -1,19 +1,32 @@
+import type { Tree } from "@lezer/common";
 import type { Diagnostic } from "./diagnostic.ts";
 import { Elaborator, type Declaration, type Scope } from "./elaborate.ts";
+import type { Term } from "./kernel/index.ts";
 import type { Notation } from "./latex.ts";
-import { codeBlocks } from "./markdown.ts";
+import { readDocument, toParts, type Document } from "./markdown.ts";
 import { normalizePath, resolvePath } from "./path.ts";
-import { parse, type Program, type Range, type Token } from "./syntax/parse.ts";
+import { parse, toTree, type Program, type Range, type Token } from "./syntax/parse.ts";
 
 /** 含有 Term，不能直接 JSON.stringify（共用的子樹展開後可能指數成長），請用 toJson。 */
 export interface CheckResult {
   ok: boolean;                // 所有檔案都沒有任何錯誤
   declarations: Declaration[];
+  inlines: Inline[];          // 同一個檔案的排在一起，依位置排序
   notation: Notation;         // 把 Term 轉成 LaTeX
   diagnostics: Diagnostic[];  // 章節檔在最前，接著依檔案檢查的順序；同一個檔案內依位置排序
   /** 這個檔案看得到哪些檔案，包含它自己。章節檔和沒有檢查到的檔案是 undefined。 */
   visibleFiles(path: string): ReadonlySet<string> | undefined;
 }
+
+/** Markdown 說明文字裡的 term 或引用，規則見 docs/markdown.md。text 相同的，結果也相同。 */
+export type Inline = {
+  file: string;
+  range: Range;               // 包含反引號
+  text: string;               // 排版後的內容，包含開頭的 $ 或 @，連續的空白合併成一個
+} & (
+  | { kind: "term"; term: Term | undefined }                      // 有錯時是 undefined
+  | { kind: "cite"; statement: Declaration | undefined }          // 找不到時是 undefined。它本身不一定通過，要看 ok
+);
 
 /** 讀取正規化後的路徑，讀不到時回傳 undefined。 */
 export type ReadFile = (path: string) => string | undefined;
@@ -37,7 +50,7 @@ export function checkProject(entry: string, read: ReadFile): CheckResult {
   if (!root) throw new Error(`cannot read "${normalizePath(entry)}"`);
 
   const { chapters, listed } = expand(root, load);
-  const diagnostics = chapters.flatMap((chapter) => chapter.sortedDiagnostics());
+  const files = [...chapters];
   const declarations: Declaration[] = [];
   const elaborator = new Elaborator();
   const declaredIn = indexNames(listed);
@@ -92,14 +105,18 @@ export function checkProject(entry: string, read: ReadFile): CheckResult {
       let visible: ReadonlySet<string> | undefined;     // 用到別的檔案的名稱時才計算
       const isVisible = (target: string) => file === start || (visible ??= reachable(file.path, dependencies)).has(target);
       const result = elaborator.elaborate(file.path, file.program.decls, { isVisible, declaredIn });
-      file.diagnostics.push(...result.diagnostics);
-      for (const item of file.sortedDiagnostics()) diagnostics.push(item);
+      file.add(result.diagnostics);
+      files.push(file);
       for (const item of result.declarations) declarations.push(item);
     }
   }
+
+  const inlines = readInlines(files, elaborator, declarations);
+  const diagnostics = files.flatMap((file) => file.sortedDiagnostics());
   return {
     ok: diagnostics.length === 0,
     declarations,
+    inlines,
     notation: elaborator.notation,
     diagnostics,
     visibleFiles: (path) => (done.has(path) ? reachable(path, dependencies) : undefined),
@@ -121,16 +138,49 @@ export function fileLinks(path: string, source: string): FileLink[] {
   return [...toLinks("include", includes), ...toLinks("import", imports)].sort((a, b) => a.range.from - b.range.from);
 }
 
+/**
+ * 檔案的語法樹，位置都是在檔案裡的位置。包含所有要檢查的區塊，以及說明文字裡的 term 和引用。
+ * node 的名稱見 syntax/mmv3.grammar。給編輯器尋找某個位置是什麼名稱用。
+ */
+export function syntaxTree(path: string, source: string): Tree {
+  return toTree(source, toParts(readDocument(path, source)));
+}
+
+/** 所有檔案都處理完後才呼叫，因為說明文字可以提到後面才宣告的名稱。 */
+function readInlines(files: readonly File[], elaborator: Elaborator, declarations: readonly Declaration[]): Inline[] {
+  const statements: Map<string, Declaration> = new Map();
+  for (const declaration of declarations) {
+    const { name, statement, ok } = declaration;
+    if (!statement || name === undefined) continue;
+    const known = statements.get(name);
+    if (!known || (!known.ok && ok)) statements.set(name, declaration);     // 名稱重複時，選通過的那一個
+  }
+  return files.flatMap((file) => file.program.inlines.map((node, i): Inline => {
+    const { range, text } = file.document.inlines[i]!;
+    const base = { file: file.path, range, text };
+    if (node.kind === "term") {
+      const result = node.term && elaborator.readTerm(file.path, node.term);
+      if (result) file.add(result.diagnostics);
+      return { ...base, kind: "term", term: result?.term };
+    }
+    const { cite } = node;
+    const statement = cite && statements.get(cite.text);
+    if (cite && !statement) file.report("UNKNOWN_STATEMENT", cite, `unknown statement "${cite.text}"`);
+    return { ...base, kind: "cite", statement };
+  }));
+}
+
 class File {
   readonly path: string;
+  readonly document: Document;
   readonly program: Program;
   readonly diagnostics: Diagnostic[] = [];
 
   constructor(path: string, source: string) {
     this.path = path;
-    const blocks = codeBlocks(path, source);
-    this.program = parse(source, blocks.map(({ content }) => content));
-    for (const { extra } of blocks) {
+    this.document = readDocument(path, source);
+    this.program = parse(source, toParts(this.document));
+    for (const { extra } of this.document.blocks) {
       if (extra) this.report("BLOCK_OPTION", extra, `unexpected "${source.slice(extra.from, extra.to)}" after "mmv3"`);
     }
     for (const range of this.program.errors) {
@@ -152,6 +202,10 @@ class File {
 
   report(code: string, { from, to }: Range, message: string): void {
     this.diagnostics.push({ file: this.path, code, message, range: { from, to } });
+  }
+
+  add(diagnostics: readonly Diagnostic[]): void {
+    for (const item of diagnostics) this.diagnostics.push(item);
   }
 
   // 解析 import 或 include 的路徑，不合法時 report 並回傳 undefined

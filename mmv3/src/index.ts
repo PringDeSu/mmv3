@@ -1,7 +1,7 @@
 // 對外的 API。這裡沒有匯出的東西都是內部細節，隨時可能改變。
 // 這個檔案用到的模組不能依賴 Node 或 DOM，由 tsconfig.core.json 檢查。
 
-export { check, checkProject, fileLinks, type CheckResult, type FileLink, type ReadFile } from "./check.ts";
+export { check, checkProject, fileLinks, syntaxTree, type CheckResult, type FileLink, type Inline, type ReadFile } from "./check.ts";
 export type { Diagnostic } from "./diagnostic.ts";
 export type { ArgCheck, Declaration, LineDetail, StatementDetail } from "./elaborate.ts";
 export { toJson } from "./json.ts";

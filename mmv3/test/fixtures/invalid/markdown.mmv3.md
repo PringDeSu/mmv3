@@ -23,3 +23,5 @@ theorem half() {} = ph: by {
 ```mmv3
 axiom good() {} = ph;
 ```
+
+說明文字裡的 `$imp ph ps` 和 `@nope` 也會檢查，但 `@good` 沒有問題。

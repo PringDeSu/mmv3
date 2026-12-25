@@ -12,7 +12,7 @@ node src/cli.ts test/fixtures/valid/markdown-book/book.mmv3.md
 include "./preface.mmv3.md", "./base.mmv3.md";
 ```
 
-接著是兩章。第 2 章的檔案是 `.mmv3`，兩種格式可以混用：
+接著是兩章，目標是證明 `@syl`。第 2 章的檔案是 `.mmv3`，兩種格式可以混用：
 
 ```mmv3
 include "./ch1/chapter.mmv3.md";

@@ -51,6 +51,7 @@ include "./ch1/chapter.mmv3", "./ch2/chapter.mmv3";
 ## Markdown
 
 副檔名是 `.mmv3.md` 時，可以在 Markdown 裡寫證明，只有語言是 `mmv3` 的區塊會檢查。可以和 `.mmv3` 互相 include 和 import。
+說明文字裡可以用 `` `$imp ph ps` `` 寫 term、用 `` `@syl` `` 引用定理，也會檢查。
 規則見 [docs/markdown.md](docs/markdown.md)，範例見 [book.mmv3.md](test/fixtures/valid/markdown-book/book.mmv3.md)。
 
 ## CLI
@@ -81,7 +82,8 @@ curl http://127.0.0.1:3000/verify -d '{ "source": "type wff #0000ff;" }'
 {
   "ok": false,
   "declarations": [{
-    "file": "main.mmv3", "kind": "theorem", "name": "t", "range": { "from": 0, "to": 90 }, "ok": false,
+    "file": "main.mmv3", "kind": "theorem", "name": "t", "ok": false,
+    "range": { "from": 0, "to": 90 }, "nameRange": { "from": 8, "to": 9 },
     "statement": {
       "dvars": [], "hyps": [TERM], "concl": TERM,
       "proof": [

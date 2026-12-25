@@ -58,26 +58,48 @@ export interface SubstEntry extends Range {
 
 export type Decl = TypeDecl | SymbolDecl | StatementDecl;
 
+/** Markdown 說明文字裡的 term 或引用。寫錯時沒有 term 或 cite，錯誤在 errors。 */
+export type InlineNode =
+  | { kind: "term"; term: Sentence | undefined }
+  | { kind: "cite"; cite: Token | undefined };
+
 export interface Program {
   includes: Token[];          // 路徑，不含引號。不是空的就是章節檔
   imports: Token[];           // 同上
   decls: Decl[];
+  inlines: InlineNode[];      // 每個 InlineTerm 和 InlineCite 一個，順序相同
   errors: Range[];            // 整份檔案的語法錯誤，包含宣告之外的
 }
 
+/** 檔案裡要讀的一個部分，可以分成很多段。top 是 grammar 裡的 @top。 */
+export interface Part {
+  top: "Program" | "InlineTerm" | "InlineCite";
+  ranges: readonly Range[];
+}
+
+const parsers = {
+  Program: parser,
+  InlineTerm: parser.configure({ top: "InlineTerm" }),
+  InlineCite: parser.configure({ top: "InlineCite" }),
+};
+
 /**
- * blocks 是要讀的部分，依順序視為同一份檔案，省略時是全部。每個 block 可以分成很多段。
- * 各自 parse，所以宣告不能跨越兩個 block，寫到一半的也不會影響後面的。
+ * parts 要依書寫順序，而且不能重疊。各自 parse，寫到一半的不會影響後面的。
+ * 結果合成同一棵樹，位置都是在 source 裡的位置。
  */
-export function parse(source: string, blocks: readonly (readonly Range[])[] = [[{ from: 0, to: source.length }]]): Program {
-  const used = blocks.filter((ranges) => ranges.length !== 0);
-  // 每棵樹的位置是從它自己的開頭算起。放進同一棵樹，之後讀到的就都是在 source 裡的位置
-  const tree = new Tree(
+export function toTree(source: string, parts: readonly Part[]): Tree {
+  const used = parts.filter(({ ranges }) => ranges.length !== 0);
+  return new Tree(
     NodeType.none,
-    used.map((ranges) => parser.parse(source, [], ranges)),
-    used.map((ranges) => ranges[0]!.from),
+    used.map(({ top, ranges }) => parsers[top].parse(source, [], ranges)),
+    used.map(({ ranges }) => ranges[0]!.from),      // 每棵樹的位置是從它自己的開頭算起
     source.length,
   );
+}
+
+/** 所有的 Program 依順序視為同一份檔案，但宣告不能跨越兩個。parts 省略時是整個 source。 */
+export function parse(source: string, parts: readonly Part[] = [{ top: "Program", ranges: [{ from: 0, to: source.length }] }]): Program {
+  const tree = toTree(source, parts);
   const tops = tree.topNode.getChildren("Program");
   return {
     includes: tops.flatMap((top) => paths(source, top, "IncludeDef")),
@@ -86,8 +108,18 @@ export function parse(source: string, blocks: readonly (readonly Range[])[] = [[
       const child = node.firstChild;
       return (child && parseDecl(source, child)) ?? [];
     }),
+    inlines: inlines(source, tree),
     errors: collectErrors(tree),
   };
+}
+
+function inlines(source: string, tree: Tree): InlineNode[] {
+  const result: InlineNode[] = [];
+  for (let node = tree.topNode.firstChild; node; node = node.nextSibling) {
+    if (node.name === "InlineTerm") result.push({ kind: "term", term: hasError(node) ? undefined : sentence(source, node) });
+    if (node.name === "InlineCite") result.push({ kind: "cite", cite: hasError(node) ? undefined : token(source, node, "Cite") });
+  }
+  return result;
 }
 
 function paths(source: string, top: SyntaxNode, name: string): Token[] {
