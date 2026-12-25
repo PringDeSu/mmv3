@@ -13,4 +13,6 @@ npm install
 npm run dev
 ```
 
+介面的文字在 [src/i18n.ts](src/i18n.ts)，有英文和中文，預設是英文。卡片裡的文字在 `../mmv3-view/src/messages.ts`。
+
 其他指令：`npm test`、`npm run build`、`npm run lint`。

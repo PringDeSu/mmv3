@@ -3,6 +3,7 @@ import type { Check } from 'mmv3-view'
 import { useDeferredValue, useMemo, useRef, useState } from 'react'
 import { searchDeclarations, useLastCheck, visibleDeclarations } from './check.ts'
 import { DistinctVariables, Outcome, Sentence, TypeColor } from './display.tsx'
+import { useText } from './i18n.ts'
 import { useSetting } from './store.ts'
 import TeX from './TeX.tsx'
 
@@ -16,6 +17,7 @@ interface Props {
 
 /** 目前的檔案看得到的所有宣告。收合時只剩下搜尋框。 */
 export default function DeclarationList({ check, file, onOpen }: Props) {
+  const text = useText()
   const [setting, setSetting] = useSetting('list', '1')
   const isOpen = setting === '1'
   const [query, setQuery] = useState('')
@@ -32,17 +34,17 @@ export default function DeclarationList({ check, file, onOpen }: Props) {
   )
 
   return (
-    <section className={`declaration-list border-top d-flex flex-column ${isOpen ? '' : 'collapsed'}`} aria-label="看得到的宣告">
+    <section className={`declaration-list border-top d-flex flex-column ${isOpen ? '' : 'collapsed'}`} aria-label={text.declarations}>
       <div className="d-flex align-items-center gap-2 px-3 py-2">
-        <input className="form-control form-control-sm" type="search" placeholder="搜尋名稱的開頭" aria-label="搜尋名稱的開頭"
+        <input className="form-control form-control-sm" type="search" placeholder={text.search} aria-label={text.search}
           value={query} onChange={(event) => {
             setQuery(event.target.value)
             setLimit(STEP)
             setSetting('1')
             scroller.current?.scrollTo(0, 0)
           }} />
-        <span className="text-body-secondary small text-nowrap" role="status">{found.length} 個</span>
-        <button className="list-toggle" title={isOpen ? '收合列表' : '展開列表'} aria-label="列表" aria-expanded={isOpen}
+        <span className="text-body-secondary small text-nowrap" role="status">{text.found(found.length)}</span>
+        <button className="list-toggle" title={isOpen ? text.collapse : text.expand} aria-label={text.declarations} aria-expanded={isOpen}
           onClick={() => setSetting(isOpen ? '0' : '1')}>
           <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <path d="M3 5.5l5 5 5-5" />
@@ -51,14 +53,14 @@ export default function DeclarationList({ check, file, onOpen }: Props) {
       </div>
       <div ref={scroller} hidden={!isOpen} className={`overflow-auto px-3 ${check ? '' : 'opacity-50'}`} aria-busy={!check}>
         {rows.length === 0 && last && (
-          <p className="text-body-secondary">{prefix === '' ? '這個檔案看不到任何宣告' : `沒有以「${prefix}」開頭的名稱`}</p>
+          <p className="text-body-secondary">{prefix === '' ? text.nothingVisible : text.noMatch(prefix)}</p>
         )}
         <table className="declarations table table-sm mb-2">
           <tbody>{rows.map((declaration, i) => <Row key={i} declaration={declaration} checked={check !== undefined} onOpen={onOpen} />)}</tbody>
         </table>
         {found.length > limit && (
           <button className="btn btn-sm btn-outline-secondary w-100 mb-2" onClick={() => setLimit(limit + STEP)}>
-            顯示更多（還有 {found.length - limit} 個）
+            {text.showMore(found.length - limit)}
           </button>
         )}
       </div>

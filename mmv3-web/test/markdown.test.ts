@@ -9,7 +9,7 @@ const block = (code: string) => `\`\`\`mmv3\n${code}\n\`\`\`\n`
 /** 排版 a.mmv3.md，它可以使用 base.mmv3。 */
 function render(source: string): string {
   const files = new Map([['a.mmv3.md', `${block('import "./base.mmv3";')}${source}`], ['base.mmv3', base]])
-  return toHtml(checkFrom('a.mmv3.md', (path) => files.get(path))!, 'a.mmv3.md')
+  return toHtml(checkFrom('a.mmv3.md', (path) => files.get(path))!, 'a.mmv3.md', 'zh')
 }
 
 test('區塊變成卡片，說明文字裡的 term 和引用變成公式和連結', () => {
@@ -22,7 +22,7 @@ test('區塊變成卡片，說明文字裡的 term 和引用變成公式和連�
 })
 
 test('.mmv3 檔案只有卡片，每個宣告一張', () => {
-  const html = toHtml(checkFrom('base.mmv3', () => base)!, 'base.mmv3')
+  const html = toHtml(checkFrom('base.mmv3', () => base)!, 'base.mmv3', 'zh')
   assert.equal(html.match(/class="mmv3-card[ "]/g)?.length, 3)
   assert.match(html, /id="mmv3-ax"/)
 })
@@ -92,5 +92,5 @@ test('每一段和每個宣告都有行號', () => {
     lines(render(`# a\n\nb\nc\n\n- d\n\n${block('var wff x() = "x";\naxiom y() {} = ph;')}`)),
     ['div:0', 'div:1', 'h1:3', 'p:5', 'ul:8', 'li:8', 'div:10', 'div:11', 'div:12'],
   )
-  assert.deepEqual(lines(toHtml(checkFrom('base.mmv3', () => base)!, 'base.mmv3')), ['div:0', 'div:1', 'div:2'])
+  assert.deepEqual(lines(toHtml(checkFrom('base.mmv3', () => base)!, 'base.mmv3', 'zh')), ['div:0', 'div:1', 'div:2'])
 })

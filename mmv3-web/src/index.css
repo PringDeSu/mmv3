@@ -237,7 +237,7 @@ button.file-name,
   width: min(28rem, calc(100vw - 2rem));
 }
 
-.message-text {
+.message-help {
   white-space: pre-wrap;
 }
 

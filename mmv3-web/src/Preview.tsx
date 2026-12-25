@@ -2,6 +2,7 @@ import type { Check } from 'mmv3-view'
 import morphdom from 'morphdom'
 import { useLayoutEffect, useMemo, useRef, type MouseEvent } from 'react'
 import { useLastCheck } from './check.ts'
+import { useText } from './i18n.ts'
 import { resolveLink, toHtml } from './markdown.ts'
 
 // 上次打開連結的時間。按兩下連結時，第二下會點到打開之後的內容，不能當成「跳到那一行」
@@ -17,9 +18,10 @@ interface Props {
 
 /** 整個檔案排版後的內容，跟著編輯器的游標捲動。換檔案時要用 key 重新建立，才會從最上面開始。 */
 export default function Preview({ check, path, line, dark, onOpen }: Props) {
+  const text = useText()
   const page = useRef<HTMLDivElement>(null)
   const last = useLastCheck(check)
-  const html = useMemo(() => last && toHtml(last, path), [last, path])
+  const html = useMemo(() => last && toHtml(last, path, text.language), [last, path, text])
 
   useLayoutEffect(() => {
     if (html !== undefined) update(page.current!, html)
@@ -53,7 +55,7 @@ export default function Preview({ check, path, line, dark, onOpen }: Props) {
 
   return (
     <article className={`preview ${dark ? 'vscode-dark' : ''}`} aria-busy={!check} onClick={followLink} onDoubleClick={goToLine}>
-      {html === undefined && <p className="text-body-secondary">檢查中…</p>}
+      {html === undefined && <p className="text-body-secondary">{text.checking}</p>}
       {/* 內容由 morphdom 更新，React 不能在裡面放東西 */}
       <div ref={page} />
     </article>

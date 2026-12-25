@@ -1,26 +1,33 @@
 import { normalizePath } from 'mmv3'
 import { isSource } from 'mmv3-view'
+import { en, type Text } from './i18n.ts'
 
 /** 路徑（正規化後，例如 ch1/a1i.mmv3.md）→ 內容。資料夾只是路徑的一部分，所以沒有空資料夾。 */
 export type Files = ReadonlyMap<string, string>
 
-/** 使用者可以自己修正的問題，message 會直接顯示。 */
-export class FileError extends Error {}
+/** 使用者可以自己修正的問題，用 describe 取得目前語言的說明。 */
+export class FileError extends Error {
+  readonly describe: (text: Text) => string
+  constructor(describe: (text: Text) => string) {
+    super(describe(en))
+    this.describe = describe
+  }
+}
 
 /** 名稱的順序，例如 ch10 排在 ch2 後面。 */
 export const compareNames = new Intl.Collator('en', { numeric: true }).compare
 
 export function toFolderPath(input: string): string {
   const path = normalizePath(input.trim())
-  if (path === '' || /^(\/|\.\.(\/|$))/.test(path)) throw new FileError(`不能使用這個路徑：「${input}」`)
+  if (path === '' || /^(\/|\.\.(\/|$))/.test(path)) throw new FileError((text) => text.invalidPath(input))
   // include 和 import 的路徑寫在 "…" 裡，沒有跳脫字元
-  if (path.includes('"')) throw new FileError('路徑裡不能有 "')
+  if (path.includes('"')) throw new FileError((text) => text.quoteInPath)
   return path
 }
 
 /** 沒有寫 .mmv3 或 .mmv3.md 時，補上 extension。 */
 export function toFilePath(input: string, extension = '.mmv3.md'): string {
-  if (/(^|\/)\s*$/.test(input)) throw new FileError('請輸入檔名')
+  if (/(^|\/)\s*$/.test(input)) throw new FileError((text) => text.noFileName)
   const path = toFolderPath(input)
   return isSource(path) ? path : path + extension
 }
@@ -46,7 +53,7 @@ export function movePath(path: string, from: string, to: string): string {
 }
 
 export function createFile(files: Files, path: string): Files {
-  if (files.has(path)) throw new FileError(`「${path}」已經存在`)
+  if (files.has(path)) throw new FileError((text) => text.alreadyExists(path))
   return mergeFiles(files, new Map([[path, '']]))
 }
 
@@ -59,7 +66,7 @@ export function moveFiles(files: Files, from: string, to: string): Files {
   const result = new Map<string, string>()
   for (const [path, content] of files) {
     const target = movePath(path, from, to)
-    if (result.has(target)) throw new FileError(`「${target}」已經存在`)
+    if (result.has(target)) throw new FileError((text) => text.alreadyExists(target))
     result.set(target, content)
   }
   return checkNames(result)
@@ -74,7 +81,7 @@ function checkNames(files: Files): Files {
   for (const path of files.keys()) {
     for (let end = path.indexOf('/'); end !== -1; end = path.indexOf('/', end + 1)) {
       const folder = path.slice(0, end)
-      if (files.has(folder)) throw new FileError(`「${folder}」不能同時是檔案和資料夾`)
+      if (files.has(folder)) throw new FileError((text) => text.fileAndFolder(folder))
     }
   }
   return files

@@ -5,6 +5,7 @@ import type { Diagnostic, Range } from 'mmv3'
 import { outcomes, type Check } from 'mmv3-view'
 import { useEffect, useImperativeHandle, useMemo, useState, type Ref } from 'react'
 import { isMarkdown } from './files.ts'
+import { useText } from './i18n.ts'
 import { languageFor, newBlock } from './language.ts'
 import { clickToDefinition, navigation, reportCursor, type Navigation } from './navigation.ts'
 import { outcomeGutter, showOutcomes } from './outcomes.ts'
@@ -52,6 +53,7 @@ interface Props extends Navigation {
 export default function Editor({
   ref, path, content, check, diagnostics, target, dark, vimEnabled, onChange, onCursor, goToDefinition, followLink, goBack,
 }: Props) {
+  const text = useText()
   const [view, setView] = useState<EditorView>()
   const [initialState] = useState(() => {
     const json = states.get(path)
@@ -97,8 +99,8 @@ export default function Editor({
     view.dispatch(setDiagnostics(view.state, diagnostics.map(({ range, message, code }) => (
       { ...visibleRange(content, range), message, source: code, severity: 'error' }
     ))))
-    if (check) view.dispatch({ effects: showOutcomes(view.state, outcomes(check, path)) })
-  }, [view, content, diagnostics, check, path])
+    if (check) view.dispatch({ effects: showOutcomes(view.state, outcomes(check, path), text) })
+  }, [view, content, diagnostics, check, path, text])
 
   return (
     <CodeMirror

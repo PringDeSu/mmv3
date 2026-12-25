@@ -1,41 +1,60 @@
 import type { ReactNode, Ref } from 'react'
+import { useText } from './i18n.ts'
 
 interface Props {
   ref: Ref<HTMLDialogElement>   // 用 showModal() 開啟
+  language: string
   theme: string
   vimMode: boolean
   lockCtrlW: boolean
+  onLanguage: (language: string) => void
   onTheme: (theme: string) => void
   onVimMode: (enabled: boolean) => void
   onLockCtrlW: (enabled: boolean) => void
 }
 
-export default function Settings({ ref, theme, vimMode, lockCtrlW, onTheme, onVimMode, onLockCtrlW }: Props) {
+export default function Settings({ ref, language, theme, vimMode, lockCtrlW, onLanguage, onTheme, onVimMode, onLockCtrlW }: Props) {
+  const text = useText()
   return (
     <dialog ref={ref} className="settings" aria-labelledby="settings-title"
       onClick={({ target, currentTarget }) => target === currentTarget && currentTarget.close()}>
       <form method="dialog" className="d-flex align-items-center px-3 py-2 border-bottom">
-        <h2 id="settings-title" className="h6 mb-0 me-auto">設定</h2>
-        <button className="btn-close" aria-label="關閉" />
+        <h2 id="settings-title" className="h6 mb-0 me-auto">{text.settings}</h2>
+        <button className="btn-close" aria-label={text.close} />
       </form>
       <div className="p-3">
-        <div className="setting">
-          <label htmlFor="theme" className="fw-semibold mb-1">主題</label>
-          <select id="theme" className="form-select form-select-sm w-auto" value={theme} onChange={(event) => onTheme(event.target.value)}>
-            <option value="system">跟隨系統</option>
-            <option value="light">淺色</option>
-            <option value="dark">深色</option>
-          </select>
-        </div>
-        <Checkbox id="vim" title="Vim mode" checked={vimMode} onChange={onVimMode}>用 Vim 的按鍵編輯。</Checkbox>
+        <Select id="language" title={text.languageLabel} value={language} onChange={onLanguage}
+          options={{ en: 'English', zh: '中文', system: text.system }} />
+        <Select id="theme" title={text.theme} value={theme} onChange={onTheme}
+          options={{ system: text.system, light: text.light, dark: text.dark }} />
+        <Checkbox id="vim" title="Vim mode" checked={vimMode} onChange={onVimMode}>{text.vimHelp}</Checkbox>
         {vimMode && (
-          <Checkbox id="lock-ctrl-w" title="Vim：鎖定 Ctrl+W" checked={lockCtrlW} onChange={onLockCtrlW}>
-            <p className="mb-0">在 insert mode 往回刪到空白為止，和 terminal 一樣，不會關閉分頁。</p>
-            <p className="mb-0">瀏覽器只允許在全螢幕時這樣做，所以開啟後會進入全螢幕。長按 Esc 或取消勾選就會離開。</p>
+          <Checkbox id="lock-ctrl-w" title={text.lock} checked={lockCtrlW} onChange={onLockCtrlW}>
+            <p className="mb-0">{text.lockHelp}</p>
+            <p className="mb-0">{text.lockFullScreen}</p>
           </Checkbox>
         )}
       </div>
     </dialog>
+  )
+}
+
+interface SelectProps {
+  id: string
+  title: string
+  value: string
+  options: Record<string, string>       // 值 → 顯示的文字
+  onChange: (value: string) => void
+}
+
+function Select({ id, title, value, options, onChange }: SelectProps) {
+  return (
+    <div className="setting">
+      <label htmlFor={id} className="fw-semibold mb-1">{title}</label>
+      <select id={id} className="form-select form-select-sm w-auto" value={value} onChange={(event) => onChange(event.target.value)}>
+        {Object.entries(options).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+      </select>
+    </div>
   )
 }
 

@@ -1,4 +1,5 @@
 import { gutter, GutterMarker, MapMode, RangeSet, StateEffect, StateField, type EditorState } from '@uiw/react-codemirror'
+import type { Text } from './i18n.ts'
 
 // 行號前面的 ✓ 和 ✗，每個宣告一個
 
@@ -13,24 +14,24 @@ class OutcomeMarker extends GutterMarker {
   override endSide = 1
   override mapMode = MapMode.TrackAfter
   readonly ok: boolean
-  constructor(ok: boolean) {
+  readonly title: string
+  constructor(ok: boolean, title: string) {
     super()
     this.ok = ok
+    this.title = title
   }
   override eq(other: OutcomeMarker): boolean {
-    return this.ok === other.ok
+    return this.ok === other.ok && this.title === other.title
   }
   override toDOM(): Node {
     const mark = document.createElement('span')
     mark.className = this.ok ? 'text-success' : 'text-danger'
-    mark.title = this.ok ? '通過' : '沒有通過'
+    mark.title = this.title
     mark.textContent = this.ok ? '✓' : '✗'
     return mark
   }
 }
 
-const passed = new OutcomeMarker(true)
-const failed = new OutcomeMarker(false)
 const setMarkers = StateEffect.define<RangeSet<OutcomeMarker>>()
 
 export const outcomeMarkers = StateField.define<RangeSet<OutcomeMarker>>({
@@ -40,12 +41,14 @@ export const outcomeMarkers = StateField.define<RangeSet<OutcomeMarker>>({
 })
 
 /** outcomes 必須是檢查目前這份內容的結果，否則那一行可能不存在。 */
-export function showOutcomes({ doc }: EditorState, outcomes: readonly Outcome[]) {
+export function showOutcomes({ doc }: EditorState, outcomes: readonly Outcome[], text: Text) {
+  const passed = new OutcomeMarker(true, text.passed)
+  const failed = new OutcomeMarker(false, text.failed)
   return setMarkers.of(RangeSet.of(outcomes.map(({ line, ok }) => (ok ? passed : failed).range(doc.line(line + 1).from)), true))
 }
 
 export const outcomeGutter = [
   outcomeMarkers,
   // 沒有宣告時也保留寬度，畫面才不會左右移動
-  gutter({ class: 'outcomes', markers: ({ state }) => state.field(outcomeMarkers), initialSpacer: () => passed }),
+  gutter({ class: 'outcomes', markers: ({ state }) => state.field(outcomeMarkers), initialSpacer: () => new OutcomeMarker(true, '') }),
 ]

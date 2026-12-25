@@ -1,9 +1,10 @@
 import { useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { FileError, splitExtension } from './files.ts'
+import { useText } from './i18n.ts'
 
 export interface Message {
   title: string
-  text?: string
+  help?: string
   path?: string               // 有這個時請使用者輸入路徑，這是一開始的內容
   accept?: string             // 確定按鈕的文字。沒有時只是通知，只能關閉
   isDanger?: boolean
@@ -15,7 +16,8 @@ interface Props extends Message {
 }
 
 /** 代替瀏覽器的 alert、confirm 和 prompt。出現之後就會打開，每次都要重新建立。 */
-export default function MessageBox({ title, text, path, accept, isDanger, onAccept, onClose }: Props) {
+export default function MessageBox({ title, help, path, accept, isDanger, onAccept, onClose }: Props) {
+  const text = useText()
   const dialog = useRef<HTMLDialogElement>(null)
   const field = useRef<HTMLInputElement>(null)
   const button = useRef<HTMLButtonElement>(null)
@@ -38,17 +40,17 @@ export default function MessageBox({ title, text, path, accept, isDanger, onAcce
       onAccept?.(input)
     } catch (error) {
       if (!(error instanceof FileError)) throw error
-      setProblem(error.message)
+      setProblem(error.describe(text))
       return
     }
     dialog.current!.close()
   }
 
   return (
-    <dialog ref={dialog} className="message-box" aria-labelledby="message-title" aria-describedby="message-text" onClose={onClose}>
+    <dialog ref={dialog} className="message-box" aria-labelledby="message-title" aria-describedby="message-help" onClose={onClose}>
       <form className="p-3" onSubmit={submit}>
         <h2 id="message-title" className="h6">{title}</h2>
-        {text !== undefined && <p id="message-text" className="message-text small text-body-secondary mb-2">{text}</p>}
+        {help !== undefined && <p id="message-help" className="message-help small text-body-secondary mb-2">{help}</p>}
         {path !== undefined && (
           <input ref={field} className={`form-control font-monospace ${problem === '' ? '' : 'is-invalid'}`} aria-labelledby="message-title"
             spellCheck={false} autoComplete="off" value={input} onChange={(event) => {
@@ -59,9 +61,9 @@ export default function MessageBox({ title, text, path, accept, isDanger, onAcce
         {problem !== '' && <div className="text-danger small mt-1" role="alert">{problem}</div>}
         <div className="d-flex justify-content-end gap-2 mt-3">
           {accept !== undefined && (
-            <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => dialog.current!.close()}>取消</button>
+            <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => dialog.current!.close()}>{text.cancel}</button>
           )}
-          <button ref={button} className={`btn btn-sm ${isDanger ? 'btn-danger' : 'btn-primary'}`}>{accept ?? '關閉'}</button>
+          <button ref={button} className={`btn btn-sm ${isDanger ? 'btn-danger' : 'btn-primary'}`}>{accept ?? text.close}</button>
         </div>
       </form>
     </dialog>

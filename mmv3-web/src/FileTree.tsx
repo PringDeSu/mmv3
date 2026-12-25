@@ -1,4 +1,5 @@
 import { isInside, splitExtension, type Folder } from './files.ts'
+import { useText } from './i18n.ts'
 
 interface Props {
   folder: Folder
@@ -14,6 +15,7 @@ interface Props {
 
 export default function FileTree(props: Props) {
   const { folder, current, start, errors, onOpen, onStart, onCreate, onRename, onDelete } = props
+  const text = useText()
   return (
     <ul className="file-tree">
       {folder.files.map(({ path, name }) => (
@@ -21,11 +23,11 @@ export default function FileTree(props: Props) {
           <button className="file-name" title={path} aria-current={path === current} onClick={() => onOpen(path)}>
             <FileName name={name} />
           </button>
-          {errors.has(path) && <span className="badge text-bg-danger" title="錯誤數量">{errors.get(path)}</span>}
-          <Action icon="⚑" label={path === start ? '取消起點' : '設為起點'} pinned={path === start}
+          {errors.has(path) && <span className="badge text-bg-danger" title={text.errorCount}>{errors.get(path)}</span>}
+          <Action icon="⚑" label={path === start ? text.unsetEntry : text.setEntry} pinned={path === start}
             onClick={() => onStart(path === start ? undefined : path)} />
-          <Action icon="✎" label="改名或移動" onClick={() => onRename(path, false)} />
-          <Action icon="×" label="刪除" onClick={() => onDelete(path, false)} />
+          <Action icon="✎" label={text.rename} onClick={() => onRename(path, false)} />
+          <Action icon="×" label={text.remove} onClick={() => onDelete(path, false)} />
         </li>
       ))}
       {folder.folders.map((child) => (
@@ -35,9 +37,9 @@ export default function FileTree(props: Props) {
               <span className={`file-name ${[...errors.keys()].some((path) => isInside(path, child.path)) ? 'text-danger' : ''}`}>
                 {child.name}/
               </span>
-              <Action icon="+" label="在這裡新增檔案" onClick={() => onCreate(child.path)} />
-              <Action icon="✎" label="改名或移動" onClick={() => onRename(child.path, true)} />
-              <Action icon="×" label="刪除" onClick={() => onDelete(child.path, true)} />
+              <Action icon="+" label={text.newFileHere} onClick={() => onCreate(child.path)} />
+              <Action icon="✎" label={text.rename} onClick={() => onRename(child.path, true)} />
+              <Action icon="×" label={text.remove} onClick={() => onDelete(child.path, true)} />
             </summary>
             <FileTree {...props} folder={child} />
           </details>
