@@ -9,6 +9,7 @@ import {
 import FileTree from './FileTree.tsx'
 import { lockKeyboard, useKeyboardLock } from './keyboardLock.ts'
 import { anchorPosition, resolveLink } from './markdown.ts'
+import MessageBox, { type Message } from './MessageBox.tsx'
 import Preview from './Preview.tsx'
 import Settings from './Settings.tsx'
 import { updateProject, useProject, useSetting } from './store.ts'
@@ -35,13 +36,14 @@ export default function App() {
   const [lockCtrlW, setLockCtrlW] = useSetting('lock-ctrl-w', '0')
   const zipInput = useRef<HTMLInputElement>(null)
   const settings = useRef<HTMLDialogElement>(null)
+  const [message, setMessage] = useState<Message>()
 
   const lockWanted = vim === '1' && lockCtrlW === '1'
   const locked = useKeyboardLock(lockWanted)
   const lock = async () => {
     if (await lockKeyboard()) return
     setLockCtrlW('0')
-    alert('這個瀏覽器無法鎖定 Ctrl+W。')
+    setMessage({ title: '這個瀏覽器無法鎖定 Ctrl+W' })
   }
 
   useEffect(() => {
@@ -93,7 +95,7 @@ export default function App() {
   }
   const openLink = (path: string, anchor: string) => {
     const source = files.get(path)
-    if (source === undefined) return alert(`沒有「${path}」這個檔案`)
+    if (source === undefined) return setMessage({ title: `沒有「${path}」這個檔案` })
     const cursor = anchorPosition(path, source, anchor)
     // 其他檔案沒有這個位置時從頭開始，和瀏覽器相同
     if (path !== current || cursor !== undefined) jump({ path, cursor: cursor ?? 0 })
@@ -111,26 +113,43 @@ export default function App() {
     [open],
   )
 
-  const create = (folder: string) => ask('新檔案的路徑，例如 ch1/a1i。沒有寫副檔名時是 .mmv3.md', folder && `${folder}/`, (input) => {
-    const path = toFilePath(input)
-    updateProject(({ files }) => ({ files: createFile(files, path) }))
-    show({ path })
+  const create = (folder: string) => setMessage({
+    title: '新增檔案',
+    text: '輸入路徑，例如 ch1/a1i。沒有寫副檔名時是 .mmv3.md。',
+    path: folder && `${folder}/`,
+    accept: '新增',
+    onAccept: (input) => {
+      const path = toFilePath(input)
+      updateProject(({ files }) => ({ files: createFile(files, path) }))
+      show({ path })
+    },
   })
 
-  const rename = (from: string, isFolder: boolean) => ask('新的路徑（其他檔案的 include 和 import 不會跟著修改）', from, (input) => {
-    // 沒有寫副檔名時維持原本的格式。.mmv3 變成 Markdown 的話，內容就不會檢查了
-    const to = isFolder ? toFolderPath(input) : toFilePath(input, splitExtension(from)[1])
-    updateProject(({ files, start }) => ({ files: moveFiles(files, from, to), start: start && movePath(start, from, to) }))
-    show({ path: movePath(open, from, to) })
+  const rename = (from: string, isFolder: boolean) => setMessage({
+    title: '改名或移動',
+    text: '其他檔案的 include 和 import 不會跟著修改。',
+    path: from,
+    accept: '確定',
+    onAccept: (input) => {
+      // 沒有寫副檔名時維持原本的格式。.mmv3 變成 Markdown 的話，內容就不會檢查了
+      const to = isFolder ? toFolderPath(input) : toFilePath(input, splitExtension(from)[1])
+      updateProject(({ files, start }) => ({ files: moveFiles(files, from, to), start: start && movePath(start, from, to) }))
+      show({ path: movePath(open, from, to) })
+    },
   })
 
   const remove = (target: string, isFolder: boolean) => {
     const count = [...files.keys()].filter((path) => isInside(path, target)).length
-    if (!confirm(isFolder ? `刪除資料夾「${target}」和裡面的 ${count} 個檔案？` : `刪除「${target}」？`)) return
-    updateProject(({ files, start }) => ({
-      files: deleteFiles(files, target),
-      start: start && isInside(start, target) ? undefined : start,
-    }))
+    setMessage({
+      title: isFolder ? `刪除資料夾「${target}」和裡面的 ${count} 個檔案？` : `刪除「${target}」？`,
+      text: '刪除後無法復原。',
+      accept: '刪除',
+      isDanger: true,
+      onAccept: () => updateProject(({ files, start }) => ({
+        files: deleteFiles(files, target),
+        start: start && isInside(start, target) ? undefined : start,
+      })),
+    })
   }
 
   const exportZip = () => {
@@ -142,16 +161,21 @@ export default function App() {
   const importZip = async (file: File) => {
     try {
       const added = fromZip(new Uint8Array(await file.arrayBuffer()))
-      updateProject(({ files }) => {
-        const merged = mergeFiles(files, added)
-        const replaced = [...added].filter(([path, content]) => files.has(path) && files.get(path) !== content)
-        const names = replaced.slice(0, 10).map(([path]) => path).join('\n') + (replaced.length > 10 ? '\n…' : '')
-        const accepted = replaced.length === 0 || confirm(`以下 ${replaced.length} 個檔案的內容會被 ZIP 裡的取代，要繼續嗎？\n\n${names}`)
-        return accepted ? { files: merged } : {}
+      mergeFiles(files, added)          // 不能合併時先說明，不用再問是否取代
+      // 等待回答時，其他分頁可能會修改檔案，所以要和當時的內容合併
+      const merge = () => updateProject(({ files }) => ({ files: mergeFiles(files, added) }))
+      const replaced = [...added].filter(([path, content]) => files.has(path) && files.get(path) !== content)
+      if (replaced.length === 0) return merge()
+      setMessage({
+        title: `取代 ${replaced.length} 個檔案？`,
+        text: `這些檔案的內容會換成 ZIP 裡的：\n${replaced.slice(0, 10).map(([path]) => path).join('\n')}${replaced.length > 10 ? '\n…' : ''}`,
+        accept: '取代',
+        isDanger: true,
+        onAccept: merge,
       })
     } catch (error) {
       if (!(error instanceof FileError)) throw error
-      alert(`沒有匯入任何檔案：${error.message}`)
+      setMessage({ title: '沒有匯入任何檔案', text: error.message })
     }
   }
 
@@ -184,6 +208,7 @@ export default function App() {
           setLockCtrlW(enabled ? '1' : '0')
           if (enabled) void lock()
         }} />
+      {message && <MessageBox {...message} onClose={() => setMessage(undefined)} />}
 
       {!saved && (
         <div className="alert alert-danger rounded-0 mb-0 py-2" role="alert">
@@ -252,18 +277,4 @@ function Status({ check, start, count }: { check: Check | undefined; start: stri
       )}
     </div>
   )
-}
-
-/** 請使用者輸入。apply 不接受時說明原因，再問一次。 */
-function ask(message: string, initial: string, apply: (input: string) => void): void {
-  let input: string | null = initial
-  let problem = ''
-  while ((input = prompt(problem + message, input)) !== null) {
-    try {
-      return apply(input)
-    } catch (error) {
-      if (!(error instanceof FileError)) throw error
-      problem = `${error.message}\n\n`
-    }
-  }
 }

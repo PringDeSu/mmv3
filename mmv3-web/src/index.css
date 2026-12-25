@@ -222,7 +222,8 @@ button.file-name,
   overflow: auto hidden;
 }
 
-.settings {
+.settings,
+.message-box {
   width: min(36rem, calc(100vw - 2rem));
   padding: 0;
   border: var(--bs-border-width) solid var(--bs-border-color);
@@ -232,7 +233,15 @@ button.file-name,
   box-shadow: var(--bs-box-shadow-lg);
 }
 
-.settings::backdrop {
+.message-box {
+  width: min(28rem, calc(100vw - 2rem));
+}
+
+.message-text {
+  white-space: pre-wrap;
+}
+
+:is(.settings, .message-box)::backdrop {
   background: rgb(0 0 0 / 30%);
 }
 
