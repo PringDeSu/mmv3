@@ -2,3 +2,4 @@ export { Books, checkFrom, checkOpen, diagnosticsByFile, isSource, lineLocator, 
 export { findDefinition, type Definition } from './definition.ts'
 export { useMmv3 } from './markdown.ts'
 export { isSamePage, toPage, type Page } from './page.ts'
+export { PROVABLE } from './tex.ts'

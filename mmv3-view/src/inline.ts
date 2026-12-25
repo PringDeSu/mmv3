@@ -1,5 +1,5 @@
 import { show, toJson, type Declaration, type Inline } from 'mmv3'
-import { isInside, outcome, statementId, toDistinct, toTerm } from './card.ts'
+import { isInside, outcome, statementId, toDistinct, toSentence, toTerm } from './card.ts'
 import { lineLocator, type Check } from './checker.ts'
 import { html, type Html } from './html.ts'
 
@@ -36,8 +36,8 @@ function toCite(check: Check, path: string, declaration: Declaration): Html {
   const href = toHref(check, path, declaration)
   return html`<span class="mmv3-cite mmv3-inline"><a href="${href}" data-href="${href}">${name}</a>${!ok && html` ${outcome(ok)}`}<span class="mmv3-popup" role="tooltip"><span><span class="mmv3-kind">${kind}</span> <span class="mmv3-name">${name}</span> ${outcome(ok)}</span>${
     distinct && html`<span>${distinct}</span>`}${
-    hyps.map((hyp, i) => html`<span class="mmv3-label">!${i}</span>${toTerm(hyp)}`)
-  }<span class="mmv3-label">⇒</span>${toTerm(concl)}</span></span>`
+    hyps.map((hyp, i) => html`<span class="mmv3-label">!${i}</span>${toSentence(hyp)}`)
+  }<span class="mmv3-label">⇒</span>${toSentence(concl)}</span></span>`
 }
 
 /** Markdown 檔案連到卡片。其他檔案在 VS Code 沒有預覽，連到那一行，會用編輯器打開。 */

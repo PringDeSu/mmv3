@@ -1,7 +1,7 @@
 import { codeBlocks, fileLinks, toJson, type Diagnostic, type FileLink, type JsonDeclaration, type JsonLine, type JsonStatement, type JsonTerm, type Range } from 'mmv3'
 import { lineLocator, visibleRange, type Check } from './checker.ts'
 import { html, type Html } from './html.ts'
-import { tex } from './tex.ts'
+import { PROVABLE, tex } from './tex.ts'
 
 // 把 mmv3 區塊變成卡片，每個宣告一張。只產生 HTML，展開和收合用 <details>，不需要 script
 
@@ -124,8 +124,8 @@ function toStatement(context: Context, { kind, name, ok, range, statement }: Jso
   return html`<div class="mmv3-card"><div${id !== undefined && html` id="${id}"`} class="code-line" data-line="${context.lineOf(range.from)}"><span class="mmv3-kind">${kind}</span> <span class="mmv3-name">${name ?? '（還沒有名稱）'}</span> ${outcome(ok)}</div>${
     distinct && html`<div>${distinct}</div>`
   }<div class="mmv3-rows">${
-    hyps.map((hyp, i) => html`<div class="mmv3-row"><span>!${i}</span><span></span><span>${toTerm(hyp)}</span></div>`)
-  }<div class="mmv3-row mmv3-conclusion"><span title="結論">⇒</span><span></span><span>${toTerm(concl)}</span></div>${
+    hyps.map((hyp, i) => html`<div class="mmv3-row"><span>!${i}</span><span></span><span>${toSentence(hyp)}</span></div>`)
+  }<div class="mmv3-row mmv3-conclusion"><span title="結論">⇒</span><span></span><span>${toSentence(concl)}</span></div>${
     proof.map((line) => {
       // 有 id 時，在前面插入一行，展開的仍然是原本那一行。名稱重複時不能用
       const isNew = name !== undefined && line.name !== null && !names.has(line.name)
@@ -160,9 +160,9 @@ function toLine(context: Context, line: JsonLine, { concl }: JsonStatement, theo
   const cells = html`<span>${name ?? '?'}</span><span>${cite || '?'} ${args.join(' ')}</span><span>${
     cited ? toCited(line, cited)
     : cite && !result ? toUnknown(cite, citableNames(context, theorem, cite))
-    : toTerm(result)
+    : toSentence(result)
   }${
-    diagnostics.some(({ code }) => code === 'CONCLUSION_MISMATCH') && html`<div><span class="mmv3-error">結論應該是</span> ${toTerm(concl)}</div>`
+    diagnostics.some(({ code }) => code === 'CONCLUSION_MISMATCH') && html`<div><span class="mmv3-error">結論應該是</span> ${toSentence(concl)}</div>`
   }${
     diagnostics.filter(({ code }) => !EXPLAINED.has(code)).map(({ message }) => html`<div class="mmv3-error">${message}</div>`)
   }</span>`
@@ -178,12 +178,12 @@ function toCited({ args, checks }: JsonLine, { hyps, concl }: NonNullable<JsonLi
   return html`<div class="mmv3-cited">${hyps.map((hyp, i) => {
     const check = checks.at(i)
     const isWrong = check?.status === 'mismatch' || check?.status === 'unknown'
-    return html`<span${isWrong && html` class="mmv3-error"`}>${check ? args[i] : '?'}</span><div>${toTerm(hyp)}${
-      check?.status === 'mismatch' && html`<div><span class="mmv3-error">但 ${args[i]} 是</span> ${toTerm(check.term)}</div>`}${
+    return html`<span${isWrong && html` class="mmv3-error"`}>${check ? args[i] : '?'}</span><div>${toSentence(hyp)}${
+      check?.status === 'mismatch' && html`<div><span class="mmv3-error">但 ${args[i]} 是</span> ${toSentence(check.term)}</div>`}${
       check?.status === 'unknown' && html`<div class="mmv3-error">沒有 ${args[i]}</div>`}${
       check?.status === 'unproved' && html`<div class="mmv3-note">${args[i]} 還沒有結果</div>`
     }</div>`
-  })}<span title="結論">⇒</span><div>${toTerm(concl)}</div></div>${
+  })}<span title="結論">⇒</span><div>${toSentence(concl)}</div></div>${
     args.length > hyps.length && html`<div class="mmv3-error">多了 ${args.slice(hyps.length).join(' ')}</div>`}`
 }
 
@@ -203,9 +203,15 @@ function citableNames({ check: { result }, path }: Context, theorem: Range, pref
     .sort(new Intl.Collator('en', { numeric: true }).compare)
 }
 
-export function toTerm(term: JsonTerm | null): Html {
+/** 變數和代入的內容。 */
+export function toTerm({ text, latex }: JsonTerm): Html {
+  return html`<span class="mmv3-tex" role="math" aria-label="${text}" title="${text}">${tex(latex)}</span>`
+}
+
+/** hypothesis、結論和證明的結果，前面有 ⊢。 */
+export function toSentence(term: JsonTerm | null): Html {
   if (!term) return html`<span class="mmv3-error" title="還沒寫完或有錯">?</span>`
-  return html`<span class="mmv3-tex" role="math" aria-label="${term.text}" title="${term.text}">${tex(term.latex)}</span>`
+  return toTerm({ text: term.text, latex: PROVABLE + term.latex })
 }
 
 export function outcome(ok: boolean): Html {

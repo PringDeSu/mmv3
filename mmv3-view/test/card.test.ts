@@ -201,3 +201,16 @@ test('只有顯示的結果改變時才算不同', () => {
   assert.ok(!isSamePage(page(source), page(source.replace('"p"', '"q"'))))
   assert.ok(!isSamePage(page(source), page(source.replace('ax()', 'axx()'))))
 })
+
+test('sentence 前面有 ⊢，term 沒有', () => {
+  /** 每個公式的原始寫法，有 ⊢ 時放在前面。 */
+  const formulas = (html: string) => [...html.matchAll(/ title="([^"]*)"><span class="katex">(.*?)(?= title="|$)/gs)].map(([, title, content]) => (content!.includes('⊢') ? '⊢ ' : '') + title)
+  assert.deepEqual(formulas(card('theorem a() { ph } = imp ps ph: by {\n  0: ax-1[ph: ph, ps: ps];\n  qed: ax-mp !0 @0;\n}').html), [
+    '⊢ ph', '⊢ imp ps ph',
+    '⊢ imp ph (imp ps ph)', 'ph', 'ph', 'ps', 'ps',
+    '⊢ imp ps ph', 'ph', 'ph', 'ps', 'imp ps ph',
+  ])
+  const { inlines } = toPage(checkFrom('/a.mmv3.md', () => `${block(base)}\n\`$imp ph ps\` \`@ax-mp\``)!, '/a.mmv3.md')
+  assert.deepEqual(formulas(inlines.get('$imp ph ps')!), ['imp ph ps'])
+  assert.deepEqual(formulas(inlines.get('@ax-mp')!), ['⊢ ph', '⊢ imp ph ps', '⊢ ps'])
+})
