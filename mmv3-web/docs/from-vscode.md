@@ -1,13 +1,13 @@
 # 把 mmv3-vscode 的功能搬過來
 
-右邊的顯示欄改成和 [mmv3-vscode](../../mmv3-vscode/README.md) 相同的預覽：打開 `.mmv3.md` 時顯示排版後的 Markdown，其中的證明是卡片；打開 `.mmv3` 時顯示整個檔案的卡片。
+右邊的顯示欄改成和 [mmv3-vscode](../../mmv3-vscode/README.md) 相同的預覽：打開 `.mmv3.md` 時顯示排版後的 Markdown，其中的證明是卡片；打開 `.mmv3` 時顯示整個檔案的卡片。每個宣告一張卡片。
 
-這份文件比較兩邊的功能，並寫出每個功能大概怎麼做。共用的程式已經搬到 [mmv3-view](../../mmv3-view/README.md)。[第一階段](#建議的順序)已經完成，其餘的還沒有開始。
+這份文件比較兩邊的功能，並寫出每個功能大概怎麼做。共用的程式已經搬到 [mmv3-view](../../mmv3-view/README.md)。[第一和第二階段](#建議的順序)已經完成，其餘的還沒有開始。
 
 已經決定的事：
 
 - 兩邊共用 `../mmv3-view`，不要在這裡重寫卡片、檢查的起點或跳到定義。
-- 「目前的宣告」完全由預覽取代，做完預覽就刪除。
+- 「目前的宣告」完全由預覽取代，已經刪除。
 - 新增檔案時的預設副檔名改成 `.mmv3.md`，因為它是之後的主要格式。要 `.mmv3` 時自己寫完整檔名。
 
 ## 新的畫面
@@ -36,16 +36,16 @@
 | `.mmv3.md` 檔案 | 有 | 有 | [完成](#1-mmv3md-檔案) |
 | Markdown 上色 | 有 | 有 | [完成](#2-編輯-markdown) |
 | 尋找檢查的起點 | 自動找最外層的章節檔，可用設定指定 | 相同，用 ⚑ 指定 | [完成](#3-檢查和起點) |
-| 預覽整個檔案 | 內建的 Markdown 預覽加上卡片 | 只顯示游標所在的宣告 | [搬](#4-預覽) |
-| Markdown 裡的 `$…$` 數學式 | 內建 | 沒有 | [搬](#4-預覽) |
-| include 和 import 的連結、錯誤數量 | 在卡片上 | 只有檔案列表上的錯誤數量 | [搬](#4-預覽) |
-| 說明文字裡的 term 和引用 | 有，滑鼠移上去顯示敘述 | 沒有 | [搬](#5-說明文字裡的-term-和引用) |
-| 點連結跳到定理 | 有 | 沒有 | [搬](#6-連結) |
-| 預覽和編輯器同步捲動 | 內建 | 沒有，但會顯示游標所在的宣告 | [自己做](#7-跟著游標捲動) |
+| 預覽整個檔案 | 內建的 Markdown 預覽加上卡片 | 相同 | [完成](#4-預覽) |
+| Markdown 裡的 `$…$` 數學式 | 內建 | 有 | [完成](#4-預覽) |
+| include 和 import 的連結、錯誤數量 | 在卡片上 | 在卡片和檔案列表上 | [完成](#4-預覽) |
+| 說明文字裡的 term 和引用 | 有，滑鼠移上去顯示敘述 | 有 | [完成](#5-說明文字裡的-term-和引用) |
+| 點連結跳到定理 | 有 | 有 | [完成](#6-連結) |
+| 預覽和編輯器同步捲動 | 內建 | 沒有 | [自己做](#7-跟著游標捲動) |
 | 行號前面的 ✓ 和 ✗ | 有 | 沒有 | [搬](#8-行號前面的符號) |
 | 跳到定義 | F12、Ctrl+點擊 | 沒有 | [搬](#9-跳到定義) |
 | 新增區塊的 snippet | 有 | 沒有 | [搬](#10-新增-mmv3-區塊)，最後再做 |
-| 每行證明的結果、substitution、還缺什麼 | 在卡片上 | 在「目前的宣告」 | 內容相同，改用卡片 |
+| 每行證明的結果、substitution、還缺什麼 | 在卡片上 | 在卡片上 | [完成](#4-預覽) |
 | 錯誤標示、上色、狀態列、深色模式 | 有 | 有 | 不用改 |
 | 列表與搜尋、檔案管理、ZIP、Vim | 沒有，或由 VS Code 提供 | 有 | 保留 |
 
@@ -55,18 +55,17 @@
 
 輸入是檢查結果，輸出是 HTML 字串或位置，放到畫面上由這裡負責。每個檔案的用途見它的 [README](../../mmv3-view/README.md#內容)。需要修改顯示的內容時，在 `../mmv3-view` 修改，兩邊會一起改變。
 
-以下的步驟在這個 repo 的複本裡試過，型別檢查、測試、打包和 dev server 都正常。
-
-**安裝**：
+**安裝**（已經完成）：
 
 ```bash
 (cd ../mmv3-view && npm install)    # 不用 build，修改後直接生效
-npm install ../mmv3-view @codemirror/lang-markdown                  # 第一階段，已經安裝
-npm install markdown-it@14 @vscode/markdown-it-katex morphdom       # 第二階段的預覽才需要
+npm install ../mmv3-view markdown-it@14 @vscode/markdown-it-katex morphdom @codemirror/lang-markdown
 npm install -D @types/markdown-it
 ```
 
 `markdown-it` 要用 14 版，和 VS Code 內建的相同。最新的 15 版自帶的型別和 mmv3-view 不相容。
+
+`package.json` 的 `overrides` 讓 `@vscode/markdown-it-katex` 使用我們的 KaTeX。它自帶的 0.16 版有漏洞，可以繞過 `trust` 的限制。
 
 **`vite.config.ts`**：
 
@@ -77,7 +76,7 @@ resolve: {
 }
 ```
 
-`dedupe` 已經加上，`alias` 等安裝 `@vscode/markdown-it-katex` 時再加。少了 `alias` 時會打包兩份 KaTeX（壓縮後多 75 KB），因為 `@vscode/markdown-it-katex` 會載入另一種格式的檔案。
+少了 `alias` 時會打包兩份 KaTeX（壓縮後多 75 KB），因為 `@vscode/markdown-it-katex` 會載入另一種格式的檔案。
 
 ## 每個功能的作法
 
@@ -117,16 +116,17 @@ const check = checkOpen([current], books, read, () => start).get(current)
 
 ### 4. 預覽
 
-新的 `Preview.tsx`，完成後刪除 `CurrentDeclaration.tsx`。
+`markdown.ts` 產生 HTML，`Preview.tsx` 放到畫面上，並處理連結和捲動。
 
 **產生內容**：`toPage(check, path)` 回傳所有卡片，`useMmv3` 讓 markdown-it 把區塊換成卡片。
 
 ```ts
 const md = useMmv3(new MarkdownIt({ html: true, linkify: true }), (env) => env.page)
 const page = toPage(check, path)
-const html = path.endsWith('.md') ? md.render(source, { page }) : `<div class="mmv3-card">${page.cards[0].html}</div>`
+const html = path.endsWith('.md') ? md.render(source, { page }) : page.cards.map(({ html }) => html).join('')
 ```
 
+- 其他選項也和 VS Code 內建的預覽相同。其中 `fuzzyLink: false` 一定要設定：`.md` 也是網域的結尾，否則 `base.mmv3.md` 會變成外部連結。
 - `source` 要用 `check.sources` 裡的，不是編輯器裡的，卡片才會和文字相符。檢查完之前保留上一次的內容。
 - include 和 import 的連結、每一行的結果、還缺什麼，都已經在卡片裡。
 
@@ -162,15 +162,15 @@ md.renderer.rules.html_block = md.renderer.rules.html_inline = (tokens, i) =>
   /^\s*<!--/.test(tokens[i].content) ? '' : md.utils.escapeHtml(tokens[i].content)
 ```
 
-**數學式**：使用 `@vscode/markdown-it-katex`。打包後要取 `.default`：`md.use(katexMath.default ?? katexMath)`，型別要自己轉換。
+**數學式**：使用 `@vscode/markdown-it-katex`。它是 CommonJS，要自己取 `.default`，型別也要自己轉換。`\gdef` 定義的巨集只在同一個檔案裡有效。
 
 **樣式**：`import 'mmv3-view/preview.css'`，已經包含 KaTeX 的 CSS，所以 `TeX.tsx` 裡的可以拿掉。它的顏色來自 `--vscode-*` 變數，在預覽的外層對應到 Bootstrap。深色模式時外層要加上 `vscode-dark` class，公式的顏色才會調亮。
 
 ```css
 .preview {
   --vscode-descriptionForeground: var(--bs-secondary-color);
-  --vscode-errorForeground: var(--bs-danger-text-emphasis);
-  --vscode-testing-iconPassed: var(--bs-success-text-emphasis);
+  --vscode-errorForeground: var(--bs-danger);             /* 深色時是 --bs-danger-text-emphasis */
+  --vscode-testing-iconPassed: var(--bs-success);         /* 深色時是 --bs-success-text-emphasis */
   --vscode-widget-border: var(--bs-border-color);
   --vscode-textBlockQuote-background: var(--bs-tertiary-bg);
   --vscode-list-hoverBackground: var(--bs-secondary-bg);
@@ -210,7 +210,7 @@ md.core.ruler.push('line', ({ tokens }) => {
 })
 ```
 
-- **編輯器 → 預覽**：游標移動時，找 `data-line` 不超過游標行號的最後一個元素。已經看得到就不捲動，否則畫面會一直跳。同時用 `declarationAt` 找出目前的宣告並標示。
+- **編輯器 → 預覽**：第二階段拿掉了 `Editor` 的 `onCursor`，因為沒有地方用到，要先加回來。游標移動時，找 `data-line` 不超過游標行號的最後一個元素。已經看得到就不捲動，否則畫面會一直跳。同時用 `declarationAt` 找出目前的宣告並標示。
 - **預覽 → 編輯器**：按兩下某個地方，游標跳到那一行，和 VS Code 相同。
 - 先不做依比例同步捲動，用起來不夠再說。
 
@@ -256,11 +256,11 @@ snippet('```mmv3\n${}\n```')
 每個階段完成後都可以使用：
 
 1. **基礎**（完成）：安裝 mmv3-view、`.mmv3.md` 檔案、編輯 Markdown、檢查和起點（1–3）。
-2. **新的右欄**：預覽、term 和引用、連結（4–6），刪除「目前的宣告」。
+2. **新的右欄**（完成）：預覽、term 和引用、連結（4–6），刪除「目前的宣告」。
 3. **編輯器**：✓ 和 ✗、跳到定義（8、9）。
 4. **使用起來更順**：跟著游標捲動、新增區塊（7、10）。
 
-下載的大小會增加約三分之一：JavaScript 壓縮後從 361 KB 變成約 477 KB（壓縮前是 1,133 KB 和 1,420 KB）。主要是 Markdown 的編輯和排版。
+下載的大小增加約三分之一：JavaScript 壓縮後從 361 KB 變成 480 KB（壓縮前是 1,133 KB 和 1,419 KB）。主要是 Markdown 的編輯和排版。
 
 ## 怎麼確認結果
 

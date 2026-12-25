@@ -1,7 +1,6 @@
 import type { Check } from 'mmv3-view'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useCheck } from './check.ts'
-import CurrentDeclaration from './CurrentDeclaration.tsx'
 import DeclarationList from './DeclarationList.tsx'
 import Editor from './Editor.tsx'
 import {
@@ -9,6 +8,7 @@ import {
 } from './files.ts'
 import FileTree from './FileTree.tsx'
 import { lockKeyboard, useKeyboardLock } from './keyboardLock.ts'
+import Preview from './Preview.tsx'
 import Settings from './Settings.tsx'
 import { updateProject, useProject, useSetting } from './store.ts'
 import { useDarkMode } from './theme.ts'
@@ -17,11 +17,15 @@ import { fromZip, toZip } from './zip.ts'
 export default function App() {
   const { files, start, saved } = useProject()
   const [open, setOpen] = useSetting('open', 'ch1/inference.mmv3.md')
+  const [anchor, setAnchor] = useState<string>()      // 打開之後，預覽要捲動到哪裡
+  const show = (path: string, anchor?: string) => {
+    setOpen(path)
+    setAnchor(anchor)
+  }
   const [theme, setTheme] = useSetting('theme', 'system')
   const dark = useDarkMode(theme)
   const [vim, setVim] = useSetting('vim', '1')
   const [lockCtrlW, setLockCtrlW] = useSetting('lock-ctrl-w', '0')
-  const [cursor, setCursor] = useState(0)
   const zipInput = useRef<HTMLInputElement>(null)
   const settings = useRef<HTMLDialogElement>(null)
 
@@ -63,14 +67,14 @@ export default function App() {
   const create = (folder: string) => ask('新檔案的路徑，例如 ch1/a1i。沒有寫副檔名時是 .mmv3.md', folder && `${folder}/`, (input) => {
     const path = toFilePath(input)
     updateProject(({ files }) => ({ files: createFile(files, path) }))
-    setOpen(path)
+    show(path)
   })
 
   const rename = (from: string, isFolder: boolean) => ask('新的路徑（其他檔案的 include 和 import 不會跟著修改）', from, (input) => {
     // 沒有寫副檔名時維持原本的格式。.mmv3 變成 Markdown 的話，內容就不會檢查了
     const to = isFolder ? toFolderPath(input) : toFilePath(input, splitExtension(from)[1])
     updateProject(({ files, start }) => ({ files: moveFiles(files, from, to), start: start && movePath(start, from, to) }))
-    setOpen(movePath(open, from, to))
+    show(movePath(open, from, to))
   })
 
   const remove = (target: string, isFolder: boolean) => {
@@ -139,7 +143,7 @@ export default function App() {
         <nav className="sidebar border-end overflow-auto p-2" aria-label="檔案">
           <button className="btn btn-sm btn-primary w-100 mb-2" onClick={() => create('')}>+ 新增檔案</button>
           <FileTree folder={tree} current={current} start={start} errors={errors}
-            onOpen={setOpen} onCreate={create} onRename={rename} onDelete={remove}
+            onOpen={show} onCreate={create} onRename={rename} onDelete={remove}
             onStart={(start) => updateProject(() => ({ start }))} />
         </nav>
 
@@ -150,7 +154,7 @@ export default function App() {
             <>
               <div className="flex-grow-1 overflow-hidden">
                 <Editor key={current} path={current} content={content} diagnostics={diagnostics} dark={dark} vimEnabled={vim === '1'}
-                  onChange={edit} onCursor={setCursor} />
+                  onChange={edit} />
               </div>
               <Status check={check} start={start} count={diagnostics.length} />
             </>
@@ -159,8 +163,9 @@ export default function App() {
 
         {current !== undefined && (
           <div className="pane border-start d-flex flex-column">
-            <section className="current-declaration p-3" aria-label="目前的宣告">
-              <CurrentDeclaration key={current} check={check} file={current} cursor={cursor} />
+            <section className="preview-pane p-3" aria-label="預覽">
+              <Preview key={current} check={check} path={current} anchor={anchor} dark={dark}
+                onOpen={(path, anchor) => files.has(path) ? show(path, anchor) : alert(`沒有「${path}」這個檔案`)} />
             </section>
             <section className="declaration-list border-top d-flex flex-column" aria-label="看得到的宣告">
               <DeclarationList check={check} file={current} />

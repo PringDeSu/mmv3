@@ -1,5 +1,5 @@
 import { linter, setDiagnostics } from '@codemirror/lint'
-import CodeMirror, { lineNumbers, EditorView, Prec } from '@uiw/react-codemirror'
+import CodeMirror, { lineNumbers, Prec, type EditorView } from '@uiw/react-codemirror'
 import type { Diagnostic, Range } from 'mmv3'
 import { useEffect, useMemo, useState } from 'react'
 import { languageFor } from './language.ts'
@@ -21,13 +21,11 @@ interface Props {
   diagnostics: readonly Diagnostic[]
   dark: boolean
   vimEnabled: boolean
-  // 以下兩個必須固定，改變時整個編輯器會重新設定
-  onChange: (content: string) => void
-  onCursor: (position: number) => void
+  onChange: (content: string) => void     // 必須固定，改變時整個編輯器會重新設定
 }
 
 /** 換檔案時要用 key 重新建立，否則復原（undo）會回到前一個檔案的內容。 */
-export default function Editor({ path, content, diagnostics, dark, vimEnabled, onChange, onCursor }: Props) {
+export default function Editor({ path, content, diagnostics, dark, vimEnabled, onChange }: Props) {
   const [view, setView] = useState<EditorView>()
 
   const extensions = useMemo(() => [
@@ -37,10 +35,7 @@ export default function Editor({ path, content, diagnostics, dark, vimEnabled, o
     languageFor(path),
     // 只啟用錯誤標示。不先放進來的話，重新設定時標示會消失
     linter(null),
-    EditorView.updateListener.of(({ selectionSet, docChanged, state }) => {
-      if (selectionSet || docChanged) onCursor(state.selection.main.head)
-    }),
-  ], [path, vimEnabled, onCursor])
+  ], [path, vimEnabled])
 
   useEffect(() => {
     // 內容和檢查時不同時，位置可能不存在
@@ -60,10 +55,7 @@ export default function Editor({ path, content, diagnostics, dark, vimEnabled, o
       basicSetup={basicSetup}
       autoFocus
       onChange={onChange}
-      onCreateEditor={(view) => {
-        setView(view)
-        onCursor(view.state.selection.main.head)
-      }}
+      onCreateEditor={setView}
     />
   )
 }

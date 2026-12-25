@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { checkFrom } from 'mmv3-view'
-import { citableNames, declarationAt, searchDeclarations, visibleDeclarations } from '../src/check.ts'
+import { declarationAt, searchDeclarations, visibleDeclarations } from '../src/check.ts'
 
 const base = 'type wff #0000ff;\nvar wff ph() = "x";\n'
 const check = (files: Map<string, string>, entry: string) => checkFrom(entry, (path) => files.get(path))!
@@ -39,18 +39,4 @@ test('依名稱的開頭搜尋', () => {
   assert.deepEqual(searchDeclarations(all, 'aX').map(({ name }) => name), ['Ax', 'ax-2', 'ax-10'])
   assert.deepEqual(searchDeclarations(all, 'zz'), [])
   assert.equal(searchDeclarations(all, ''), all)
-})
-
-test('可以引用的 statement', () => {
-  const { result } = check(new Map([
-    ['book.mmv3', 'include "./base.mmv3", "./hidden.mmv3", "./chapter.mmv3";'],
-    ['chapter.mmv3', 'import "./a.mmv3";'],
-    ['base.mmv3', `${base} var wff ax() = "a"; axiom ax-10() {} = ph; axiom ax-2() {} = ph; axiom ax-bad() {} = nope; axiom b() {} = ph;`],
-    ['hidden.mmv3', 'import "./base.mmv3"; axiom ax-hidden() {} = ph;'],
-    ['a.mmv3', 'import "./base.mmv3"; axiom ax-3() {} = ph; theorem ax-t() {} = ph: by { qed: ax; } axiom ax-later() {} = ph;'],
-  ]), 'book.mmv3')
-  const theorem = result.declarations.find(({ name }) => name === 'ax-t')!
-  // 不包括變數、有錯的、自己、後面的，和看不到的檔案裡的
-  assert.deepEqual(citableNames(result, theorem, 'ax'), ['ax-2', 'ax-3', 'ax-10'])
-  assert.deepEqual(citableNames(result, theorem, 'zz'), [])
 })

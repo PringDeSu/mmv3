@@ -32,14 +32,6 @@ export function searchDeclarations(declarations: Declaration[], prefix: string):
     .sort((a, b) => compareNames(a.name!, b.name!))
 }
 
-/** declaration 的證明可以引用、名稱以 prefix 開頭的 statement，依名稱排序。 */
-export function citableNames(result: CheckResult, declaration: Declaration, prefix: string): string[] {
-  const declarations = result.declarations.slice(0, result.declarations.indexOf(declaration))
-  return searchDeclarations(visibleDeclarations({ ...result, declarations }, declaration.file), prefix)
-    .filter(({ kind, ok }) => ok && (kind === 'axiom' || kind === 'theorem'))
-    .map(({ name }) => name!)
-}
-
 /** 檢查完之前是上一次的結果，否則每次輸入畫面都會閃一下。 */
 export function useLastCheck(check: Check | undefined): Check | undefined {
   const [last, setLast] = useState(check)

@@ -17,15 +17,19 @@
     "@lezer/highlight": "^1.2.5",
     "@replit/codemirror-vim": "^6.4.0",
     "@uiw/react-codemirror": "^4.25.15",
+    "@vscode/markdown-it-katex": "^1.1.2",
     "bootstrap": "^5.3.9",
     "fflate": "^0.8.4",
     "katex": "^0.19.1",
+    "markdown-it": "^14.4.0",
     "mmv3": "file:../mmv3",
     "mmv3-view": "file:../mmv3-view",
+    "morphdom": "^2.7.8",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@types/markdown-it": "^14.2.0",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
@@ -33,5 +37,10 @@
     "oxlint": "^1.98.0",
     "typescript": "~7.1.2",
     "vite": "^8.4.5"
+  },
+  "overrides": {
+    "@vscode/markdown-it-katex": {
+      "katex": "$katex"
+    }
   }
 }

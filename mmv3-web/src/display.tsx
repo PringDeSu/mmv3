@@ -1,7 +1,7 @@
 import type { JsonTerm } from 'mmv3'
 import TeX from './TeX.tsx'
 
-// 「目前的宣告」和列表共用的顯示方式
+// 列表裡每一種內容的顯示方式
 
 export function Term({ term }: { term: JsonTerm | null }) {
   if (!term) return <span className="text-danger" title="還沒寫完或有錯，原因標在程式碼上">?</span>
