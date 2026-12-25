@@ -35,6 +35,16 @@ function sourceAt(state: EditorState, pos: number) {
   return node.type.prop(languageDataProp) === language.data ? node : undefined
 }
 
+/** pos 所在的 Markdown 連結指到哪裡。不在連結上時是 undefined。 */
+export function linkAt(state: EditorState, pos: number): string | undefined {
+  const inner = syntaxTree(state).resolveInner(pos, 1)
+  let node: typeof inner | null = inner
+  while (node && node.name !== 'Link' && node.name !== 'Autolink') node = node.parent
+  const url = node?.getChild('URL')
+  // [文字](<a b.md>) 的路徑可以有空白，外面的 <> 不算
+  return url ? state.sliceDoc(url.from, url.to).replace(/^<|>$/g, '') : undefined
+}
+
 // 依還沒關閉的括號縮排。寫到一半時語法樹常常不完整，所以直接看文字，從最近的宣告開始算
 const indentation = indentService.of((context, pos) => {
   const source = sourceAt(context.state, pos)

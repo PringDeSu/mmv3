@@ -10,10 +10,11 @@ const STEP = 50               // 公式的排版很慢，所以一次只顯示�
 interface Props {
   check: Check | undefined    // undefined 代表還在檢查
   file: string
+  onOpen: (path: string, position: number) => void
 }
 
 /** 目前的檔案看得到的所有宣告。 */
-export default function DeclarationList({ check, file }: Props) {
+export default function DeclarationList({ check, file, onOpen }: Props) {
   const [query, setQuery] = useState('')
   const [limit, setLimit] = useState(STEP)
   const scroller = useRef<HTMLDivElement>(null)
@@ -43,7 +44,7 @@ export default function DeclarationList({ check, file }: Props) {
           <p className="text-body-secondary">{prefix === '' ? '這個檔案看不到任何宣告' : `沒有以「${prefix}」開頭的名稱`}</p>
         )}
         <table className="declarations table table-sm mb-2">
-          <tbody>{rows.map((declaration, i) => <Row key={i} declaration={declaration} checked={check !== undefined} />)}</tbody>
+          <tbody>{rows.map((declaration, i) => <Row key={i} declaration={declaration} checked={check !== undefined} onOpen={onOpen} />)}</tbody>
         </table>
         {found.length > limit && (
           <button className="btn btn-sm btn-outline-secondary w-100 mb-2" onClick={() => setLimit(limit + STEP)}>
@@ -55,12 +56,14 @@ export default function DeclarationList({ check, file }: Props) {
   )
 }
 
-function Row({ declaration, checked }: { declaration: JsonDeclaration; checked: boolean }) {
-  const { file, kind, name, ok, type, symbol, statement } = declaration
+function Row({ declaration, checked, onOpen }: { declaration: JsonDeclaration; checked: boolean } & Pick<Props, 'onOpen'>) {
+  const { file, kind, name, nameRange, ok, type, symbol, statement } = declaration
   return (
     <tr>
       <td className="text-body-secondary">{symbol?.isVar ? 'var' : kind}</td>
-      <td className="font-monospace" title={file}>{name}</td>
+      <td className="font-monospace">
+        <button className="declaration-name" title={file} onClick={() => onOpen(file, nameRange?.from ?? 0)}>{name}</button>
+      </td>
       <td>
         {type && <TypeColor color={type.color} />}
         {symbol && (

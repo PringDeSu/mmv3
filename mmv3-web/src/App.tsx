@@ -1,4 +1,4 @@
-import type { Check } from 'mmv3-view'
+import { findDefinition, type Check } from 'mmv3-view'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useCheck } from './check.ts'
 import DeclarationList from './DeclarationList.tsx'
@@ -8,20 +8,26 @@ import {
 } from './files.ts'
 import FileTree from './FileTree.tsx'
 import { lockKeyboard, useKeyboardLock } from './keyboardLock.ts'
+import { anchorPosition, resolveLink } from './markdown.ts'
 import Preview from './Preview.tsx'
 import Settings from './Settings.tsx'
 import { updateProject, useProject, useSetting } from './store.ts'
 import { useDarkMode } from './theme.ts'
 import { fromZip, toZip } from './zip.ts'
 
+/** 打開一個檔案時要停在哪裡。 */
+interface Location {
+  path: string
+  cursor?: number             // 編輯器的游標，沒有寫時是上次離開的位置
+  anchor?: string             // 預覽要捲動到哪裡
+}
+
 export default function App() {
   const { files, start, saved } = useProject()
   const [open, setOpen] = useSetting('open', 'ch1/inference.mmv3.md')
-  const [anchor, setAnchor] = useState<string>()      // 打開之後，預覽要捲動到哪裡
-  const show = (path: string, anchor?: string) => {
-    setOpen(path)
-    setAnchor(anchor)
-  }
+  const [target, setTarget] = useState<Omit<Location, 'path'>>({})
+  const [visited, setVisited] = useState<Location[]>([])      // 每次跳走之前的位置，最近的在最後
+  const cursor = useRef(0)
   const [theme, setTheme] = useSetting('theme', 'system')
   const dark = useDarkMode(theme)
   const [vim, setVim] = useSetting('vim', '1')
@@ -59,6 +65,43 @@ export default function App() {
     return counts
   }, [check])
 
+  const show = ({ path, ...target }: Location) => {
+    setOpen(path)
+    setTarget(target)
+  }
+  /** 和 show 相同，但之後可以跳回現在的位置。 */
+  const jump = (location: Location) => {
+    if (current !== undefined) setVisited([...visited, { path: current, cursor: cursor.current }])
+    show(location)
+  }
+  const previous = visited.findLastIndex(({ path }) => files.has(path))     // 略過已經刪除的檔案
+  const goBack = () => {
+    if (previous === -1) return false
+    setVisited(visited.slice(0, previous))
+    show(visited[previous])
+    return true
+  }
+  const goToDefinition = (position: number) => {
+    const found = check && current !== undefined && findDefinition(check, current, position)
+    if (!found) return false
+    // 已經在定義上時不用跳
+    if (found.path !== current || found.origin.from !== found.selection.from) jump({ path: found.path, cursor: found.selection.from })
+    return true
+  }
+  const openLink = (path: string, anchor: string) => {
+    const source = files.get(path)
+    if (source === undefined) return alert(`沒有「${path}」這個檔案`)
+    const cursor = anchorPosition(path, source, anchor)
+    if (path !== current || cursor !== undefined) jump({ path, anchor, cursor })
+  }
+  /** 編輯器裡的連結。預覽裡的由它自己處理。 */
+  const followLink = (href: string) => {
+    const found = resolveLink(open, href)
+    if (found) openLink(found.path, found.anchor)
+    // 檔案可能來自別人的 ZIP，不能打開 javascript: 之類的連結
+    else if (/^https?:/i.test(href)) window.open(href, '_blank', 'noopener')
+  }
+
   const edit = useCallback(
     (content: string) => updateProject(({ files }) => ({ files: new Map(files).set(open, content) })),
     [open],
@@ -67,14 +110,14 @@ export default function App() {
   const create = (folder: string) => ask('新檔案的路徑，例如 ch1/a1i。沒有寫副檔名時是 .mmv3.md', folder && `${folder}/`, (input) => {
     const path = toFilePath(input)
     updateProject(({ files }) => ({ files: createFile(files, path) }))
-    show(path)
+    show({ path })
   })
 
   const rename = (from: string, isFolder: boolean) => ask('新的路徑（其他檔案的 include 和 import 不會跟著修改）', from, (input) => {
     // 沒有寫副檔名時維持原本的格式。.mmv3 變成 Markdown 的話，內容就不會檢查了
     const to = isFolder ? toFolderPath(input) : toFilePath(input, splitExtension(from)[1])
     updateProject(({ files, start }) => ({ files: moveFiles(files, from, to), start: start && movePath(start, from, to) }))
-    show(movePath(open, from, to))
+    show({ path: movePath(open, from, to) })
   })
 
   const remove = (target: string, isFolder: boolean) => {
@@ -111,7 +154,12 @@ export default function App() {
   return (
     <div className="vh-100 d-flex flex-column">
       <header className="d-flex align-items-center gap-2 px-3 py-2 border-bottom">
-        <h1 className="h5 mb-0 me-auto">mmv3 playground</h1>
+        <h1 className="h5 mb-0">mmv3 playground</h1>
+        {previous !== -1 && (
+          <button className="btn btn-sm btn-outline-secondary" onClick={goBack}
+            title={`回到 ${visited[previous].path}${vim === '1' ? '（Ctrl+O）' : ''}`}>← 返回</button>
+        )}
+        <span className="me-auto" />
         {lockWanted && !locked && (
           <button className="btn btn-sm btn-warning" title="不在全螢幕時，Ctrl+W 會關閉分頁" onClick={() => void lock()}>
             Ctrl+W 還沒鎖定，按這裡進入全螢幕
@@ -143,7 +191,7 @@ export default function App() {
         <nav className="sidebar border-end overflow-auto p-2" aria-label="檔案">
           <button className="btn btn-sm btn-primary w-100 mb-2" onClick={() => create('')}>+ 新增檔案</button>
           <FileTree folder={tree} current={current} start={start} errors={errors}
-            onOpen={show} onCreate={create} onRename={rename} onDelete={remove}
+            onOpen={(path) => show({ path })} onCreate={create} onRename={rename} onDelete={remove}
             onStart={(start) => updateProject(() => ({ start }))} />
         </nav>
 
@@ -153,8 +201,9 @@ export default function App() {
           ) : (
             <>
               <div className="flex-grow-1 overflow-hidden">
-                <Editor key={current} path={current} content={content} diagnostics={diagnostics} dark={dark} vimEnabled={vim === '1'}
-                  onChange={edit} />
+                <Editor key={current} path={current} content={content} check={check} diagnostics={diagnostics} target={target}
+                  dark={dark} vimEnabled={vim === '1'} onChange={edit} onCursor={(position) => { cursor.current = position }}
+                  goToDefinition={goToDefinition} followLink={followLink} goBack={goBack} />
               </div>
               <Status check={check} start={start} count={diagnostics.length} />
             </>
@@ -164,11 +213,10 @@ export default function App() {
         {current !== undefined && (
           <div className="pane border-start d-flex flex-column">
             <section className="preview-pane p-3" aria-label="預覽">
-              <Preview key={current} check={check} path={current} anchor={anchor} dark={dark}
-                onOpen={(path, anchor) => files.has(path) ? show(path, anchor) : alert(`沒有「${path}」這個檔案`)} />
+              <Preview key={current} check={check} path={current} anchor={target.anchor} dark={dark} onOpen={openLink} />
             </section>
             <section className="declaration-list border-top d-flex flex-column" aria-label="看得到的宣告">
-              <DeclarationList check={check} file={current} />
+              <DeclarationList check={check} file={current} onOpen={(path, cursor) => jump({ path, cursor })} />
             </section>
           </div>
         )}

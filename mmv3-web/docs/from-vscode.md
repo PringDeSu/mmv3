@@ -2,7 +2,7 @@
 
 右邊的顯示欄改成和 [mmv3-vscode](../../mmv3-vscode/README.md) 相同的預覽：打開 `.mmv3.md` 時顯示排版後的 Markdown，其中的證明是卡片；打開 `.mmv3` 時顯示整個檔案的卡片。每個宣告一張卡片。
 
-這份文件比較兩邊的功能，並寫出每個功能大概怎麼做。共用的程式已經搬到 [mmv3-view](../../mmv3-view/README.md)。[第一和第二階段](#建議的順序)已經完成，其餘的還沒有開始。
+這份文件比較兩邊的功能，並寫出每個功能大概怎麼做。共用的程式已經搬到 [mmv3-view](../../mmv3-view/README.md)。[前三個階段](#建議的順序)已經完成，第四階段還沒有開始。
 
 已經決定的事：
 
@@ -42,8 +42,8 @@
 | 說明文字裡的 term 和引用 | 有，滑鼠移上去顯示敘述 | 有 | [完成](#5-說明文字裡的-term-和引用) |
 | 點連結跳到定理 | 有 | 有 | [完成](#6-連結) |
 | 預覽和編輯器同步捲動 | 內建 | 沒有 | [自己做](#7-跟著游標捲動) |
-| 行號前面的 ✓ 和 ✗ | 有 | 沒有 | [搬](#8-行號前面的符號) |
-| 跳到定義 | F12、Ctrl+點擊 | 沒有 | [搬](#9-跳到定義) |
+| 行號前面的 ✓ 和 ✗ | 有 | 有 | [完成](#8-行號前面的符號) |
+| 跳到定義 | F12、Ctrl+點擊 | Ctrl+點擊、Vim 的 `gd` 和 Ctrl+] | [完成](#9-跳到定義) |
 | 新增區塊的 snippet | 有 | 沒有 | [搬](#10-新增-mmv3-區塊)，最後再做 |
 | 每行證明的結果、substitution、還缺什麼 | 在卡片上 | 在卡片上 | [完成](#4-預覽) |
 | 錯誤標示、上色、狀態列、深色模式 | 有 | 有 | 不用改 |
@@ -192,7 +192,7 @@ md.renderer.rules.html_block = md.renderer.rules.html_inline = (tokens, i) =>
 在預覽的外層處理所有的點擊，分成三種：
 
 - `#mmv3-syl`：同一個檔案，捲動到那個 id。
-- `ch1/id.mmv3.md#mmv3-id`、`./base.mmv3`：其他檔案。以目前檔案的資料夾為準算出路徑，用 `setOpen` 打開，等預覽更新後再捲動。
+- `ch1/id.mmv3.md#mmv3-id`、`./base.mmv3`：其他檔案。以目前檔案的資料夾為準算出路徑，用 `openLink` 打開，編輯器的游標移到那個宣告，預覽更新後也捲動過去。
 - `https:` 等外部連結：在新的分頁打開。
 
 `.mmv3` 的定理連結是 `#L2`（第幾行），因為 VS Code 不能預覽它。這裡可以，所以改成捲動到那一行的卡片，也就是 `data-line="1"` 的元素（從 0 開始）。
@@ -210,38 +210,38 @@ md.core.ruler.push('line', ({ tokens }) => {
 })
 ```
 
-- **編輯器 → 預覽**：第二階段拿掉了 `Editor` 的 `onCursor`，因為沒有地方用到，要先加回來。游標移動時，找 `data-line` 不超過游標行號的最後一個元素。已經看得到就不捲動，否則畫面會一直跳。同時用 `declarationAt` 找出目前的宣告並標示。
+- **編輯器 → 預覽**：`Editor` 的 `onCursor` 會回報游標的位置，目前只存在 `App` 的 ref 裡給「返回」用，要改成畫面會跟著更新的 state。游標移動時，找 `data-line` 不超過游標行號的最後一個元素。已經看得到就不捲動，否則畫面會一直跳。同時用 `declarationAt` 找出目前的宣告並標示。
 - **預覽 → 編輯器**：按兩下某個地方，游標跳到那一行，和 VS Code 相同。
 - 先不做依比例同步捲動，用起來不夠再說。
 
 ### 8. 行號前面的符號
 
-`outcomes(check, path)` 回傳每個宣告在第幾行、是否通過。在 CodeMirror 用自訂的 gutter 顯示，可以直接用文字，不需要圖片：
-
-```ts
-const setOutcomes = StateEffect.define<RangeSet<GutterMarker>>()
-const field = StateField.define<RangeSet<GutterMarker>>({
-  create: () => RangeSet.empty,
-  // 輸入時跟著文字移動，檢查完再換成新的
-  update: (markers, { changes, effects }) => effects.find((effect) => effect.is(setOutcomes))?.value ?? markers.map(changes),
-})
-const outcomeGutter = [field, gutter({ class: 'outcomes', markers: (view) => view.state.field(field) })]
-```
+`outcomes(check, path)` 回傳每個宣告在第幾行、是否通過。`outcomes.ts` 用 CodeMirror 的 gutter 顯示，直接用文字，不需要圖片。
 
 - 放在 `extensions` 裡的 `relativeLineNumbers` 前面，就會顯示在行號左邊。
-- 和錯誤標示一起更新。也要先確認編輯器的內容和檢查時相同，否則位置可能不存在。
+- 和錯誤標示一起更新。要先確認編輯器的內容和檢查時相同，否則位置可能不存在。
+- 每行只有一個符號，那一行的宣告全部通過才是 ✓。所以 `axiom a() {} = ph; x` 的行號旁是 ✗，但是列表和卡片裡的 `a` 是 ✓：錯的是後面的 `x`。
+- **輸入時跟著宣告移動**，檢查完再換成新的。符號預設跟著「行」，在宣告前面插入一行時會留在新的那一行，刪掉宣告時也不會消失。所以 `OutcomeMarker` 設成跟著宣告的第一個字：
+
+```ts
+startSide = 1
+endSide = 1
+mapMode = MapMode.TrackAfter
+```
 
 ### 9. 跳到定義
 
-`findDefinition(check, path, offset)` 回傳檔案和位置，介面要自己做：
+`findDefinition(check, path, offset)` 回傳檔案和位置。按鍵在 `navigation.ts` 和 `vim.ts`，換檔案和返回在 `App.tsx`。
 
-- **按鍵**：Ctrl+點擊（Mac 是 Cmd），Vim 用 `gd`，和 `vim.ts` 裡的 Ctrl+W 一樣用 `defineAction` 加上。不用 F12，瀏覽器會打開開發者工具。
-- Ctrl+點擊在 CodeMirror 原本是新增游標，所以要在 `mousedown` 處理並取消預設的動作。
-- **換檔案**：`Editor` 換檔案時會重新建立，所以 `App` 要記住「打開之後游標放哪裡」，建立時再套用。
-- **跳回來**：記住跳之前的檔案和位置，用一個「返回」按鈕，Vim 用 Ctrl+O。沒有這個功能，跳過去之後很難繼續寫。
-- 目前切換檔案會清掉復原（undo）的紀錄。跳來跳去之後會更明顯，可以改成替每個檔案保留 `EditorState`。
-
-做完之後，下面的列表也可以點名稱跳到宣告。
+- **按鍵**：Ctrl+點擊（Mac 是 Cmd），Vim 用 `gd` 或 Ctrl+]。不用 F12，瀏覽器會打開開發者工具。
+- **Markdown 連結**：同樣的按鍵也會打開說明文字裡的 `[文字](ch1/id.mmv3.md#mmv3-id)`，在 VS Code 這是內建的功能。網站在新的分頁打開，只接受 `http:` 和 `https:`，因為檔案可能來自別人的 ZIP。
+- `#` 後面的位置由 `anchorPosition` 從檔案的內容尋找，不用檢查結果，因為連結可以指到書外面的檔案。
+- Ctrl+點擊在 CodeMirror 原本是新增游標，所以找不到定義時也要取消預設的動作。
+- **跳回來**：「← 返回」按鈕，Vim 用 Ctrl+O。沒有可以回去的位置時不顯示按鈕，Ctrl+O 則維持 Vim 原本的作用：回到同一個檔案裡的上一個位置。
+- 點預覽裡其他檔案的連結，或下面列表的名稱，也可以跳回來。從檔案列表打開的不算。
+- **換檔案**：`Editor` 換檔案時會重新建立，所以 `App` 的 `target` 記住打開之後游標放哪裡。
+- **復原（undo）**：每個檔案離開時的游標和紀錄存在 `Editor.tsx` 的 `states`，再打開時還原。重新整理網頁後就沒有了。
+- 按鍵用到的函式放在 `WeakMap` 裡，不放在 `extensions`。它們常常改變，而換 `extensions` 會重新設定整個編輯器。
 
 ### 10. 新增 mmv3 區塊
 
@@ -257,10 +257,10 @@ snippet('```mmv3\n${}\n```')
 
 1. **基礎**（完成）：安裝 mmv3-view、`.mmv3.md` 檔案、編輯 Markdown、檢查和起點（1–3）。
 2. **新的右欄**（完成）：預覽、term 和引用、連結（4–6），刪除「目前的宣告」。
-3. **編輯器**：✓ 和 ✗、跳到定義（8、9）。
+3. **編輯器**（完成）：✓ 和 ✗、跳到定義（8、9）。
 4. **使用起來更順**：跟著游標捲動、新增區塊（7、10）。
 
-下載的大小增加約三分之一：JavaScript 壓縮後從 361 KB 變成 480 KB（壓縮前是 1,133 KB 和 1,419 KB）。主要是 Markdown 的編輯和排版。
+下載的大小增加約三分之一：JavaScript 壓縮後從 361 KB 變成 482 KB（壓縮前是 1,133 KB 和 1,423 KB）。主要是 Markdown 的編輯和排版。
 
 ## 怎麼確認結果
 

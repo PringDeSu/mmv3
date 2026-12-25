@@ -71,6 +71,21 @@ button.file-name,
   overflow: hidden;
 }
 
+.outcomes {
+  padding-left: 0.25rem;
+}
+
+.declaration-name {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+}
+
+.declaration-name:hover {
+  text-decoration: underline;
+}
+
 .color-swatch {
   width: 1.25rem;
   height: 1.25rem;

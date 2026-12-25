@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { checkFrom } from 'mmv3-view'
-import { resolveLink, toHtml } from '../src/markdown.ts'
+import { anchorPosition, resolveLink, toHtml } from '../src/markdown.ts'
 
 const base = 'type wff #0000ff;\nvar wff ph() = "x";\naxiom ax() {} = ph;\n'
 const block = (code: string) => `\`\`\`mmv3\n${code}\n\`\`\`\n`
@@ -71,4 +71,16 @@ test('連結指到的檔案和位置', () => {
   for (const [href, path, anchor] of cases) assert.deepEqual(resolveLink('ch1/id.mmv3.md', href), { path, anchor })
   assert.deepEqual(resolveLink('book.mmv3', './ch1/id.mmv3'), { path: 'ch1/id.mmv3', anchor: '' })
   for (const href of ['https://a.org/x#y', 'mailto:a@a.org', '//a.org']) assert.equal(resolveLink('a.mmv3', href), undefined)
+})
+
+test('連結的 anchor 在檔案的哪個位置', () => {
+  const theorem = 'theorem t() {} = ph: by { x: ax[..]; }'
+  for (const [path, source] of [['a.mmv3', base + theorem], ['a.mmv3.md', `theorem t\n\n- 清單\n\n  ${block(base + theorem).replaceAll('\n', '\n  ')}`]]) {
+    const position = (anchor: string) => anchorPosition(path, source, anchor)
+    assert.equal(position('mmv3-ph'), source.indexOf('ph()'))
+    assert.equal(position('mmv3-t'), source.indexOf('t() {}'))
+    assert.equal(position('L1'), 0)
+    assert.equal(position('L3'), source.split('\n', 2).join('\n').length + 1)
+    for (const anchor of ['', 'mmv3-x', 'mmv3-nope', 'ph']) assert.equal(position(anchor), undefined)     // x 是某一行證明
+  }
 })

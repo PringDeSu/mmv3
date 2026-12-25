@@ -9,7 +9,7 @@ import { EditorState } from '@uiw/react-codemirror'
 registerHooks({
   resolve: (specifier, context, next) => next(specifier, specifier.startsWith('@lezer/') ? { ...context, parentURL: import.meta.url } : context),
 })
-const { languageFor } = await import('../src/language.ts')
+const { languageFor, linkAt } = await import('../src/language.ts')
 
 /** 在 | 的位置換行後，下一行的縮排。null 代表和目前這一行相同。 */
 function indentAfter(path: string, text: string): number | null {
@@ -56,4 +56,17 @@ test('說明文字不會依括號縮排', () => {
   assert.equal(indentAfter('a.mmv3.md', '說明 (例如|'), null)
   assert.equal(indentAfter('a.mmv3.md', '```mmv3\ntheorem a() {\n```\n\n說明|'), null)
   assert.equal(indentAfter('a.mmv3.md', '```text\n(|\n```'), null)
+})
+
+test('游標所在的 Markdown 連結', () => {
+  const at = (path: string, text: string) => (
+    linkAt(EditorState.create({ doc: text.replace('|', ''), extensions: languageFor(path) }), text.indexOf('|'))
+  )
+  for (const text of ['見 |[同一*律*](id.mmv3.md#mmv3-id "說明")。', '見 [同一*|律*](id.mmv3.md#mmv3-id "說明")。', '見 [同一*律*](id.mmv3|.md#mmv3-id "說明")。']) {
+    assert.equal(at('a.mmv3.md', text), 'id.mmv3.md#mmv3-id')
+  }
+  assert.equal(at('a.mmv3.md', '- [x|](<a b.mmv3.md>)'), 'a b.mmv3.md')
+  assert.equal(at('a.mmv3.md', '<https://|a.org>'), 'https://a.org')
+  for (const text of ['見| [x](y)', '[x](y)|。', '[|x]', '`[|x](y)`', '```mmv3\n// [|x](y)\n```']) assert.equal(at('a.mmv3.md', text), undefined)
+  assert.equal(at('a.mmv3', '// [|x](y)'), undefined)
 })

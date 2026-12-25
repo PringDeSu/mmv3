@@ -1,5 +1,6 @@
-import { vim, Vim } from '@replit/codemirror-vim'
-import { EditorSelection, type EditorView } from '@uiw/react-codemirror'
+import { getCM, vim, Vim } from '@replit/codemirror-vim'
+import { EditorSelection, EditorView } from '@uiw/react-codemirror'
+import { follow, navigation } from './navigation.ts'
 
 // 內建的 Ctrl+W 會把 @1; 分成三次刪，在行首還會刪掉上一行的字。這裡和 terminal 一樣，往回刪到空白為止
 Vim.defineAction('deleteWordBefore', (cm) => {
@@ -14,4 +15,20 @@ Vim.defineAction('deleteWordBefore', (cm) => {
 })
 Vim.mapCommand('<C-w>', 'action', 'deleteWordBefore', {}, { context: 'insert' })
 
-export const vimMode = vim({ status: true })
+Vim.defineAction('follow', (cm) => {
+  const view: EditorView = cm.cm6
+  follow(view, view.state.selection.main.head)
+})
+Vim.mapCommand('gd', 'action', 'follow', {}, { context: 'normal' })
+Vim.mapCommand('<C-]>', 'action', 'follow', {}, { context: 'normal' })
+
+// 跳到定義之後，Ctrl+O 跳回來。沒有可以回去的位置時維持原本的作用：回到同一個檔案裡的上一個位置
+const goBack = EditorView.domEventHandlers({
+  keydown: ({ ctrlKey, key }, view) => {
+    const vim = getCM(view)?.state.vim
+    if (!ctrlKey || key !== 'o' || !vim || vim.insertMode || vim.visualMode) return false
+    return navigation.get(view)?.goBack() ?? false
+  },
+})
+
+export const vimMode = [goBack, vim({ status: true })]

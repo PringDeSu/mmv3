@@ -1,6 +1,6 @@
 import katexMath from '@vscode/markdown-it-katex'
 import MarkdownIt from 'markdown-it'
-import { normalizePath } from 'mmv3'
+import { normalizePath, syntaxTree } from 'mmv3'
 // 名稱是 use 開頭時，lint 會以為是 React Hook
 import { toPage, useMmv3 as addMmv3, type Check, type Page } from 'mmv3-view'
 
@@ -44,6 +44,23 @@ export function resolveLink(from: string, href: string): { path: string; anchor:
   // 開頭是 / 時從最外層開始
   const folder = target.startsWith('/') ? '' : from.slice(0, from.lastIndexOf('/') + 1)
   return { path: normalizePath(folder + target).replace(/^\//, ''), anchor }
+}
+
+/**
+ * anchor 在檔案的哪個位置，寫法和預覽的相同：mmv3-名稱，或 L 加上行號。找不到時是 undefined。
+ * 直接看內容，不用檢查結果，因為連結可以指到書外面的檔案。
+ */
+export function anchorPosition(path: string, source: string, anchor: string): number | undefined {
+  const [, line] = /^L(\d+)$/.exec(anchor) ?? []
+  if (line) return source.split('\n').slice(0, Number(line) - 1).reduce((position, text) => position + text.length + 1, 0)
+  let found: number | undefined
+  syntaxTree(path, source).iterate({
+    enter: ({ name, from, to, node }) => {
+      if (name !== 'Name' || !node.parent?.name.endsWith('Def') || `mmv3-${source.slice(from, to)}` !== anchor) return
+      found ??= from
+    },
+  })
+  return found
 }
 
 function decode(text: string): string {
