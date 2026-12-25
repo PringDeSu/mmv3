@@ -35,7 +35,7 @@ const html = md.render(check.sources.get(path)!, { page: toPage(check, path) })
 |---|---|
 | `checker.ts` | 尋找起點（`Books`、`checkOpen`），每個檔案的錯誤，每個宣告是否通過（`outcomes`） |
 | `page.ts` | `toPage`：預覽一個檔案需要的所有內容 |
-| `card.ts`、`inline.ts` | 區塊的卡片，說明文字裡的 term 和引用 |
+| `card.ts`、`inline.ts` | 區塊的卡片（每個宣告一張），說明文字裡的 term 和引用 |
 | `markdown.ts` | `useMmv3`：讓 markdown-it 顯示上面的內容 |
 | `definition.ts` | `findDefinition`：跳到定義 |
 | `html.ts`、`tex.ts` | 組成 HTML 並跳脫文字，用 KaTeX 排版並記住結果 |

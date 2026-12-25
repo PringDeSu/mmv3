@@ -3,8 +3,9 @@ import { lineLocator, visibleRange, type Check } from './checker.ts'
 import { html, type Html } from './html.ts'
 import { tex } from './tex.ts'
 
-// 把一個檔案的每個 mmv3 區塊變成一張卡片。只產生 HTML，展開和收合用 <details>，不需要 script
+// 把 mmv3 區塊變成卡片，每個宣告一張。只產生 HTML，展開和收合用 <details>，不需要 script
 
+/** 一個區塊的所有卡片。 */
 export interface Card {
   line: number                // 區塊從第幾行開始，從 0 開始
   content: string             // 檢查時的內容，用來確認和預覽顯示的是同一個區塊
@@ -42,7 +43,7 @@ export function toCards(check: Check, path: string): Card[] {
   return codeBlocks(path, source).map(({ range, content }) => ({
     line: context.lineOf(range.from),
     content: content.map(({ from, to }) => source.slice(from, to)).join(''),
-    html: toCard(
+    html: toBlock(
       context, range,
       links.filter((link) => isInside(link.range, range)),
       declarations.filter((declaration) => isInside(declaration.range, range)),
@@ -50,20 +51,31 @@ export function toCards(check: Check, path: string): Card[] {
   }))
 }
 
-function toCard(context: Context, range: Range, links: FileLink[], declarations: JsonDeclaration[]): Html {
+/** include 和 import 一張，每個宣告各一張，最後是不屬於任何宣告的錯誤。 */
+function toBlock(context: Context, range: Range, links: FileLink[], declarations: JsonDeclaration[]): Html {
   const source = context.check.sources.get(context.path)!
-  const lines = declarations.flatMap(({ statement }) => statement?.proof ?? [])
-  // 沒有顯示在某一行證明裡的錯誤
-  const rest = context.diagnostics.filter((diagnostic) =>
-    isInside(diagnostic.range, range) && (WHOLE.has(diagnostic.code) || !lines.some((line) => isInside(diagnostic.range, line.range))))
-  const isEmpty = links.length === 0 && declarations.length === 0 && rest.length === 0
-  return html`${links.length !== 0 && html`<div class="mmv3-links">${links.map((link) => toLink(context, link))}</div>`
-  }${group(declarations).map((item) => (Array.isArray(item) ? html`<div class="mmv3-simple">${item.map(toSimple)}</div>` : toStatement(context, item)))
-  }${rest.map(({ range, message }) => html`<div class="mmv3-error">第 ${context.lineOf(visibleRange(source, range).from) + 1} 行：${message}</div>`)
-  }${isEmpty && html`<div class="mmv3-note">空的區塊</div>`}`
+  const errors = new Map<JsonDeclaration | undefined, Html[]>()
+  for (const { code, message, range: position } of context.diagnostics) {
+    if (!isInside(position, range)) continue
+    // 少了分號時，原本的位置在下一個宣告的開頭
+    const visible = visibleRange(source, position)
+    const owner = declarations.find((declaration) => isInside(visible, declaration.range))
+    // 已經顯示在某一行證明裡
+    if (!WHOLE.has(code) && owner?.statement?.proof.some((line) => isInside(position, line.range))) continue
+    const list = errors.get(owner) ?? []
+    list.push(html`<div class="mmv3-error">第 ${context.lineOf(visible.from) + 1} 行：${message}</div>`)
+    errors.set(owner, list)
+  }
+  const rest = errors.get(undefined)
+  return html`${links.length !== 0 && html`<div class="mmv3-card">${links.map((link) => toLink(context, link))}</div>`
+  }${group(declarations).map((item) => (Array.isArray(item)
+    ? html`<div class="mmv3-simple">${item.map((declaration) => toSimple(declaration, errors.get(declaration)))}</div>`
+    : toStatement(context, item, errors.get(item))))
+  }${rest && html`<div class="mmv3-card">${rest}</div>`
+  }${links.length === 0 && declarations.length === 0 && !rest && html`<div class="mmv3-card mmv3-note">空的區塊</div>`}`
 }
 
-/** 連續的 type 和 symbol 放在一起，排成表格。 */
+/** 連續的 type 和 symbol 放在一起，欄位才能對齊。 */
 function group(declarations: JsonDeclaration[]): (JsonDeclaration | JsonDeclaration[])[] {
   const result: (JsonDeclaration | JsonDeclaration[])[] = []
   for (const declaration of declarations) {
@@ -96,20 +108,20 @@ function countErrors({ sources, result }: Check, path: string): number {
   return result.diagnostics.filter(({ file }) => files.has(file)).length
 }
 
-function toSimple({ kind, name, ok, type, symbol }: JsonDeclaration): Html {
+function toSimple({ kind, name, ok, type, symbol }: JsonDeclaration, errors: Html[] = []): Html {
   const params = symbol && symbol.params.length !== 0 && ` (${symbol.params.join(', ')})`
-  return html`<div class="mmv3-row"><span class="mmv3-kind">${symbol?.isVar ? 'var' : kind}</span><span class="mmv3-name">${name ?? '?'}</span><span>${
+  return html`<div class="mmv3-card mmv3-row"><span class="mmv3-kind">${symbol?.isVar ? 'var' : kind}</span><span class="mmv3-name">${name ?? '?'}</span><span>${
     type && html`<span class="mmv3-swatch" style="background: ${type.color}"></span> <code>${type.color}</code>`}${
     symbol && html`${tex(symbol.latex)} <span class="mmv3-note">${symbol.type}${params}</span>`
-  }</span><span>${outcome(ok)}</span></div>`
+  }</span><span>${outcome(ok)}</span>${errors}</div>`
 }
 
-function toStatement(context: Context, { kind, name, ok, range, statement }: JsonDeclaration): Html {
+function toStatement(context: Context, { kind, name, ok, range, statement }: JsonDeclaration, errors: Html[] = []): Html {
   const { dvars, hyps, concl, proof } = statement!
   const distinct = toDistinct(dvars)
   const names = new Set<string>()
   const id = name === undefined ? undefined : uniqueId(context, statementId(name))
-  return html`<div class="mmv3-statement"><div${id !== undefined && html` id="${id}"`} class="code-line" data-line="${context.lineOf(range.from)}"><span class="mmv3-kind">${kind}</span> <span class="mmv3-name">${name ?? '（還沒有名稱）'}</span> ${outcome(ok)}</div>${
+  return html`<div class="mmv3-card"><div${id !== undefined && html` id="${id}"`} class="code-line" data-line="${context.lineOf(range.from)}"><span class="mmv3-kind">${kind}</span> <span class="mmv3-name">${name ?? '（還沒有名稱）'}</span> ${outcome(ok)}</div>${
     distinct && html`<div>${distinct}</div>`
   }<div class="mmv3-rows">${
     hyps.map((hyp, i) => html`<div class="mmv3-row"><span>!${i}</span><span></span><span>${toTerm(hyp)}</span></div>`)
@@ -120,7 +132,7 @@ function toStatement(context: Context, { kind, name, ok, range, statement }: Jso
       if (line.name !== null) names.add(line.name)
       return toLine(context, line, statement!, range, isNew ? uniqueId(context, `${statementId(name)}:${line.name}`) : undefined)
     })
-  }</div></div>`
+  }</div>${errors}</div>`
 }
 
 /** 連結用的 id。名稱裡可以有 "-" 但沒有 ":"，所以不會和某一行證明的 id 相同。 */

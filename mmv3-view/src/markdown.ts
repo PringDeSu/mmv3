@@ -20,7 +20,7 @@ export function useMmv3(md: MarkdownIt, pageOf: (env: unknown) => Page | undefin
     const card = page.cards.find(({ line }) => line === token.map?.[0])
     if (!card || normalize(card.content) !== normalize(token.content)) return `${html`<div class="mmv3-error">這個區塊沒有檢查</div>`.text}${code()}`
     // 屬性裡有行號，預覽才能跟著編輯器捲動。token 會重複使用，不能修改
-    return html`<div${new Html(self.renderAttrs(token))}><div class="mmv3-card">${new Html(card.html)}</div></div>\n`.text
+    return html`<div${new Html(self.renderAttrs(token))}>${new Html(card.html)}</div>\n`.text
   }
 
   const inline = rules.code_inline!

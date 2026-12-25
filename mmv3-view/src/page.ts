@@ -4,7 +4,7 @@ import { toInlines } from './inline.ts'
 
 /** 預覽一個檔案時，要換掉的內容。 */
 export interface Page {
-  cards: readonly Card[]                  // 每個 mmv3 區塊一張
+  cards: readonly Card[]                  // 每個 mmv3 區塊的卡片
   inlines: ReadonlyMap<string, string>    // 說明文字裡的 term 和引用，見 toInlines
 }
 

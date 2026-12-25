@@ -78,7 +78,23 @@ test('寫到一半的證明說明還缺什麼', () => {
   assert.ok(lines('0: ax-1[..];').some((line) => /^第 10 行：the last proof line must be named/.test(line)))
 })
 
-test('type 和 symbol 排成一張表，axiom 顯示敘述', () => {
+test('每個宣告一張卡片，錯誤在它所屬的宣告裡', () => {
+  /** 每張卡片的文字，include 和 import 也是一張。 */
+  const each = (source: string) => card(source).html.split(/(?=<div class="mmv3-card)/).filter((part) => part.startsWith('<div class="mmv3-card'))
+    .map((part) => part.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim())
+  const names = (source: string) => each(source).map((shown) => shown.split(' ', 2).join(' '))
+  assert.deepEqual(names('var wff x() = "x"; var wff y() = "y";\naxiom a() {} = x; axiom b() {} = y;\nwff f(wff) = "$0";'), ['var x', 'var y', 'axiom a', 'axiom b', 'symbol f'])
+
+  const errors = (source: string) => each(source).map((shown) => shown.match(/第 \d+ 行/g) ?? [])
+  assert.deepEqual(errors('axiom a() {} = no;\naxiom b() {} = ph;\nvar no x() = "x";\nvar wff y() = "y";'), [['第 10 行'], [], ['第 12 行'], []])
+  // 少了分號時，核心回報的位置在下一個宣告
+  assert.deepEqual(errors('var wff x() = "x"\nvar wff y() = "y";'), [['第 10 行'], []])
+  assert.deepEqual(errors('axiom a() {} = ph\naxiom b() {} = ph;'), [['第 10 行'], []])
+  // 不屬於任何宣告
+  assert.deepEqual(names('axiom a() {} = ph;\n)'), ['axiom a', '第 11'])
+})
+
+test('type 和 symbol 對齊欄位，axiom 顯示敘述', () => {
   const [first] = cards({ '/a.mmv3.md': block(base) })
   assert.equal(first!.html.match(/class="mmv3-simple"/g)?.length, 1)
   const shown = text(first!.html)
@@ -127,8 +143,8 @@ function render(source: string, files: Record<string, string> = {}, path = '/a.m
 test('只有 mmv3 區塊變成卡片', () => {
   const source = `# 標題\n\n${block(base)}\n\`\`\`text\naxiom\n\`\`\`\n\n- 清單\n\n  \`\`\`mmv3\n  axiom a() {\n\n    ph\n  } = ph;\n  \`\`\`\n\n> \`\`\`mmv3\n> axiom b() {} = ph;\n> \`\`\`\n`
   const html = render(source)
-  assert.equal(html.match(/class="mmv3-card"/g)?.length, 3)
-  assert.match(html, /<div data-line="2"><div class="mmv3-card">/)
+  assert.deepEqual([...html.matchAll(/ id="([^"]*)"/g)].map(([, id]) => id), ['mmv3-ax-mp', 'mmv3-ax-1', 'mmv3-a', 'mmv3-b'])
+  assert.match(html, /<div data-line="2"><div class="mmv3-simple"><div class="mmv3-card mmv3-row">/)
   assert.match(html, /class="language-text">axiom/)
   assert.doesNotMatch(html, /沒有檢查/)
   assert.match(render('```mmv3 option\ntype a #000000;\n```'), /mmv3-card.*unexpected/s)

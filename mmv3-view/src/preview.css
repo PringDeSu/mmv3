@@ -1,16 +1,29 @@
 /* 公式的樣式要和產生公式的 KaTeX 同一版。內建的 Markdown 預覽使用較舊的版本，兩份可以同時存在 */
 @import "katex/dist/katex.min.css";
 
+/* 每個宣告一張。同一個區塊裡的靠近一點，和前後的文字則隔開 */
+.mmv3-card,
+.mmv3-simple {
+  margin: 0.5em 0;
+}
+
+:is(.mmv3-card, .mmv3-simple):first-child {
+  margin-top: 1em;
+}
+
+:is(.mmv3-card, .mmv3-simple):last-child {
+  margin-bottom: 1em;
+}
+
 .mmv3-card {
-  margin: 1em 0;
   padding: 0.75em 1em;
   border: 1px solid var(--vscode-widget-border, var(--vscode-panel-border, #8884));
   border-radius: 6px;
   background: var(--vscode-textBlockQuote-background, #8881);
 }
 
-.mmv3-card > * + * {
-  margin-top: 1em;
+.mmv3-card > * + .mmv3-error {
+  margin-top: 0.5em;
 }
 
 .mmv3-kind,
@@ -50,6 +63,7 @@
 
 .mmv3-simple {
   grid-template-columns: max-content max-content minmax(0, 1fr) max-content;
+  row-gap: 0.5em;
 }
 
 .mmv3-row,
@@ -62,6 +76,16 @@
 .mmv3-row {
   align-items: baseline;
   padding: 0.2em 0;
+}
+
+/* type 和 symbol 只有一行，所以卡片比較矮 */
+.mmv3-simple > .mmv3-card {
+  margin: 0;
+  padding: 0.35em 1em;
+}
+
+.mmv3-simple > .mmv3-card > .mmv3-error {
+  grid-column: 1 / -1;
 }
 
 .mmv3-rows .mmv3-row > :not(:last-child) {
