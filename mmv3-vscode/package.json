@@ -1,0 +1,88 @@
+{
+  "name": "mmv3-vscode",
+  "displayName": "mmv3",
+  "description": "在 VS Code 裡寫 mmv3 證明",
+  "private": true,
+  "version": "0.0.1",
+  "publisher": "mmv3",
+  "type": "module",
+  "engines": {
+    "vscode": "^1.138.0"
+  },
+  "categories": [
+    "Programming Languages"
+  ],
+  "main": "./dist/extension.cjs",
+  "activationEvents": [
+    "onLanguage:markdown"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "mmv3",
+        "aliases": [
+          "mmv3"
+        ],
+        "extensions": [
+          ".mmv3"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "mmv3",
+        "scopeName": "source.mmv3",
+        "path": "./syntaxes/mmv3.tmLanguage.json"
+      },
+      {
+        "scopeName": "markdown.mmv3.codeblock",
+        "path": "./syntaxes/markdown.tmLanguage.json",
+        "injectTo": [
+          "text.html.markdown"
+        ],
+        "embeddedLanguages": {
+          "meta.embedded.block.mmv3": "mmv3"
+        }
+      }
+    ],
+    "snippets": [
+      {
+        "language": "markdown",
+        "path": "./snippets/markdown.json"
+      }
+    ],
+    "configuration": {
+      "title": "mmv3",
+      "properties": {
+        "mmv3.entry": {
+          "type": "string",
+          "default": "",
+          "scope": "resource",
+          "markdownDescription": "從哪個檔案開始檢查，相對於 workspace 資料夾，例如 `book.mmv3.md`。留空時自動尋找最外層的章節檔。這個起點沒有用到目前的檔案時，也會自動尋找。"
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "esbuild src/extension.ts --bundle --platform=node --format=cjs --external:vscode --outfile=dist/extension.cjs --sourcemap",
+    "watch": "npm run build -- --watch",
+    "typecheck": "tsc",
+    "test": "node --test 'test/*.test.ts'",
+    "test:vscode": "npm run build && node test/vscode/run.ts",
+    "check": "npm run typecheck && npm test && npm run test:vscode",
+    "package": "npm run build && vsce package --no-dependencies --allow-missing-repository --no-rewrite-relative-links --skip-license"
+  },
+  "dependencies": {
+    "mmv3": "file:../mmv3"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/vscode": "~1.138.0",
+    "@vscode/vsce": "^4.1.1",
+    "esbuild": "^0.28.2",
+    "typescript": "~7.1.2",
+    "vscode-oniguruma": "^2.0.1",
+    "vscode-textmate": "^9.4.1"
+  }
+}

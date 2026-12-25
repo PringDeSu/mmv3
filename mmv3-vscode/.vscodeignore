@@ -1,0 +1,6 @@
+**
+!dist/extension.cjs
+!language-configuration.json
+!snippets/**
+!syntaxes/**
+!README.md

@@ -1,0 +1,150 @@
+{
+  "name": "mmv3",
+  "scopeName": "source.mmv3",
+  "patterns": [
+    {
+      "include": "#comment"
+    },
+    {
+      "include": "#string"
+    },
+    {
+      "include": "#path"
+    },
+    {
+      "include": "#type"
+    },
+    {
+      "include": "#statement"
+    },
+    {
+      "include": "#symbol"
+    },
+    {
+      "include": "#proof"
+    },
+    {
+      "include": "#keyword"
+    }
+  ],
+  "repository": {
+    "comment": {
+      "name": "comment.line.double-slash.mmv3",
+      "match": "//.*$"
+    },
+    "string": {
+      "name": "string.quoted.double.mmv3",
+      "begin": "\"",
+      "end": "\""
+    },
+    "path": {
+      "name": "keyword.control.import.mmv3",
+      "match": "(?<![0-9A-Za-z_.-])(?:include|import)(?![0-9A-Za-z_.-])"
+    },
+    "type": {
+      "match": "(?<![0-9A-Za-z_.-])(type)(?![0-9A-Za-z_.-])(?:\\s+([0-9A-Za-z_.-]+))?(?:\\s+(#[0-9A-Fa-f]{6}))?",
+      "captures": {
+        "1": {
+          "name": "storage.type.mmv3"
+        },
+        "2": {
+          "name": "entity.name.type.mmv3"
+        },
+        "3": {
+          "name": "constant.other.color.mmv3"
+        }
+      }
+    },
+    "statement": {
+      "match": "(?<![0-9A-Za-z_.-])(axiom|theorem)(?![0-9A-Za-z_.-])(?:\\s+([0-9A-Za-z_.-]+))?",
+      "captures": {
+        "1": {
+          "name": "storage.type.mmv3"
+        },
+        "2": {
+          "name": "entity.name.function.mmv3"
+        }
+      }
+    },
+    "symbol": {
+      "comment": "括號後面要有 =，才不會把 sentence 裡的 imp ph (…) 當成 symbol 的宣告",
+      "match": "(?<![0-9A-Za-z_.-])(?:(var)\\s+)?([0-9A-Za-z_.-]+)\\s+([0-9A-Za-z_.-]+)\\s*(?=\\([^()]*\\)\\s*=)",
+      "captures": {
+        "1": {
+          "name": "storage.modifier.mmv3"
+        },
+        "2": {
+          "name": "entity.name.type.mmv3"
+        },
+        "3": {
+          "name": "entity.name.function.mmv3"
+        }
+      }
+    },
+    "proof": {
+      "comment": "寫到一半、還沒有 } 時，到下一個宣告為止。substitution 也是",
+      "begin": "(?<![0-9A-Za-z_.-])(by)\\s*(\\{)",
+      "beginCaptures": {
+        "1": {
+          "name": "keyword.other.mmv3"
+        }
+      },
+      "end": "\\}|(?=(?<![0-9A-Za-z_.-])(?:type|var|axiom|theorem)(?![0-9A-Za-z_.-]))",
+      "patterns": [
+        {
+          "include": "#comment"
+        },
+        {
+          "include": "#substitution"
+        },
+        {
+          "match": "([0-9A-Za-z_.-]+)\\s*:(?:\\s*([0-9A-Za-z_.-]+))?",
+          "captures": {
+            "1": {
+              "name": "variable.other.label.mmv3"
+            },
+            "2": {
+              "name": "entity.name.function.mmv3"
+            }
+          }
+        },
+        {
+          "name": "variable.other.label.mmv3",
+          "match": "[!@][0-9A-Za-z_.-]+"
+        }
+      ]
+    },
+    "substitution": {
+      "begin": "\\[",
+      "end": "\\]|(?=;)|(?=(?<![0-9A-Za-z_.-])(?:type|var|axiom|theorem)(?![0-9A-Za-z_.-]))",
+      "patterns": [
+        {
+          "include": "#comment"
+        },
+        {
+          "name": "keyword.operator.rest.mmv3",
+          "match": "(?<![0-9A-Za-z_.-])\\.\\.(?![0-9A-Za-z_.-])"
+        },
+        {
+          "match": "([0-9A-Za-z_.-]+)\\s*:",
+          "captures": {
+            "1": {
+              "name": "variable.parameter.mmv3"
+            }
+          }
+        }
+      ]
+    },
+    "keyword": {
+      "match": "(?<![0-9A-Za-z_.-])(?:(var)|(by))(?![0-9A-Za-z_.-])",
+      "captures": {
+        "1": {
+          "name": "storage.modifier.mmv3"
+        },
+        "2": {
+          "name": "keyword.other.mmv3"
+        }
+      }
+    }
+  }
+}

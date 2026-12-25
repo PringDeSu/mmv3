@@ -1,0 +1,126 @@
+import assert from 'node:assert/strict'
+import { appendFileSync, readFileSync, writeFileSync } from 'node:fs'
+import * as vscode from 'vscode'
+
+const root = vscode.workspace.workspaceFolders![0]!.uri
+const uri = (path: string) => vscode.Uri.joinPath(root, path)
+
+/** 和使用者從檔案列表打開相同。用 openTextDocument 打開的檔案，關閉分頁後還會保留幾分鐘。 */
+async function open(path: string): Promise<vscode.TextEditor> {
+  await vscode.commands.executeCommand('vscode.open', uri(path), { preview: false })
+  const editor = vscode.window.activeTextEditor
+  assert.equal(editor?.document.uri.path, uri(path).path)
+  return editor!
+}
+
+/** 目前所有的 mmv3 錯誤：檔案:行:欄 代號，行和欄從 1 開始。 */
+function problems(): string[] {
+  return vscode.languages.getDiagnostics().flatMap(([file, list]) => list
+    .filter(({ source }) => source === 'mmv3')
+    .map(({ range: { start }, code }) => `${vscode.workspace.asRelativePath(file)}:${start.line + 1}:${start.character + 1} ${code}`))
+}
+
+async function waitFor(expected: string[]): Promise<void> {
+  const end = Date.now() + 5000
+  while (Date.now() < end) {
+    if (JSON.stringify(problems()) === JSON.stringify(expected)) return
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  }
+  assert.deepEqual(problems(), expected)
+}
+
+async function replace(editor: vscode.TextEditor, from: string, to: string): Promise<void> {
+  const { document } = editor
+  const start = document.getText().indexOf(from)
+  assert.notEqual(start, -1)
+  await editor.edit((edit) => edit.replace(new vscode.Range(document.positionAt(start), document.positionAt(start + from.length)), to))
+}
+
+const tests: Record<string, () => Promise<void>> = {
+  async '改壞 base 但不存檔，用到它的檔案也會出現錯誤，改回來就消失'() {
+    await open('ch1/id.mmv3.md')
+    const base = await open('base.mmv3.md')
+    assert.equal(base.document.languageId, 'markdown')
+    await replace(base, 'axiom ax-2()', 'axiom ax-two()')
+    // a2i 沒有通過，所以 ch2 的 syl 也有錯。後兩個檔案沒有打開
+    await waitFor(['ch1/id.mmv3.md:7:6 UNKNOWN_STATEMENT', 'ch1/inference.mmv3.md:16:6 UNKNOWN_STATEMENT', 'ch2/syl.mmv3:4:6 UNKNOWN_STATEMENT'])
+    assert.equal(base.document.isDirty, true)
+    await vscode.commands.executeCommand('undo')
+    await waitFor([])
+  },
+
+  async '其他程式修改硬碟上的檔案'() {
+    await open('ch1/id.mmv3.md')
+    const path = uri('ch2/syl.mmv3').fsPath
+    const source = readFileSync(path, 'utf8')
+    writeFileSync(path, source.replace('a2i @0', 'a2i @9'))
+    await waitFor(['ch2/syl.mmv3:4:10 ARG_UNKNOWN'])
+    writeFileSync(path, source)
+    await waitFor([])
+  },
+
+  async '新增章節檔之後，改從它開始檢查'() {
+    const loose = uri('loose.mmv3')
+    writeFileSync(loose.fsPath, 'theorem loose() {} = imp ph ph: by { qed: id[..]; }')
+    await open('loose.mmv3')
+    await waitFor(['loose.mmv3:1:22 UNKNOWN_SYMBOL', 'loose.mmv3:1:43 UNKNOWN_STATEMENT'])
+    writeFileSync(uri('all.mmv3').fsPath, 'include "./book.mmv3.md", "./loose.mmv3";')
+    await waitFor([])
+    await vscode.workspace.fs.delete(uri('all.mmv3'))
+    await waitFor(['loose.mmv3:1:22 UNKNOWN_SYMBOL', 'loose.mmv3:1:43 UNKNOWN_STATEMENT'])
+    await vscode.commands.executeCommand('workbench.action.closeAllEditors')
+    await waitFor([])         // 關閉後就不再檢查它
+    await vscode.workspace.fs.delete(loose)
+  },
+
+  async '設定指定的起點'() {
+    writeFileSync(uri('other.mmv3').fsPath, 'include "./base.mmv3.md", "./ch1/id.mmv3.md", "./nope.mmv3";')
+    await open('ch1/id.mmv3.md')
+    await waitFor([])         // 自動選 book.mmv3.md，它排在前面
+    const config = vscode.workspace.getConfiguration('mmv3')
+    await config.update('entry', 'other.mmv3', vscode.ConfigurationTarget.Workspace)
+    await waitFor(['other.mmv3:1:48 FILE_NOT_FOUND'])
+    await config.update('entry', undefined, vscode.ConfigurationTarget.Workspace)
+    await waitFor([])
+    await vscode.workspace.fs.delete(uri('other.mmv3'))
+  },
+
+  async 'Markdown 裡的區塊有上色，包括清單裡的，其他部分不受影響'() {
+    // VS Code 自己測試上色時用的指令
+    const tokens = async (path: string) => (await vscode.commands.executeCommand<{ c: string; t: string }[]>('_workbench.captureSyntaxTokens', uri(path)))
+      .filter(({ t }) => t.includes('meta.embedded.block.mmv3'))
+      .map(({ c, t }) => `${c}: ${t.split(' ').at(-1)}`)
+    const id = await tokens('ch1/id.mmv3.md')
+    assert.deepEqual(id.filter((token) => /^(theorem|id|ax-2|qed): /.test(token)).slice(0, 3), ['theorem: storage.type.mmv3', 'id: entity.name.function.mmv3', 'ax-2: entity.name.function.mmv3'])
+    assert.ok((await tokens('base.mmv3.md')).includes('ax-mp: entity.name.function.mmv3'))
+    assert.deepEqual(await tokens('preface.mmv3.md'), [])
+  },
+
+  async '新增區塊的 snippet'() {
+    const editor = await open('preface.mmv3.md')
+    const end = editor.document.lineAt(editor.document.lineCount - 1).range.end
+    await editor.edit((edit) => edit.insert(end, '\nmmv3'))
+    const position = editor.document.lineAt(editor.document.lineCount - 1).range.end
+    const { items } = await vscode.commands.executeCommand<vscode.CompletionList>('vscode.executeCompletionItemProvider', editor.document.uri, position)
+    assert.ok(items.some(({ label, kind }) => kind === vscode.CompletionItemKind.Snippet && (typeof label === 'string' ? label : label.label) === 'mmv3'))
+    await vscode.commands.executeCommand('workbench.action.revertAndCloseActiveEditor')
+  },
+}
+
+export async function run(): Promise<void> {
+  const report = (line: string) => appendFileSync(process.env.MMV3_TEST_RESULT!, `${line}\n`)
+  let failed = 0
+  for (const [name, test] of Object.entries(tests)) {
+    const start = Date.now()
+    try {
+      await vscode.commands.executeCommand('workbench.action.closeAllEditors')
+      await waitFor([])
+      await test()
+      report(`✔ ${name} (${Date.now() - start} ms)`)
+    } catch (error) {
+      failed++
+      report(`✖ ${name}\n${error instanceof Error ? error.stack : String(error)}`)
+    }
+  }
+  report(failed === 0 ? 'ok' : `${failed} 個測試失敗`)
+}

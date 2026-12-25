@@ -1,0 +1,126 @@
+import { checkProject, includedFiles, type CheckResult, type Diagnostic, type Range, type ReadFile } from 'mmv3'
+
+// 決定從哪個檔案開始檢查，以及要顯示哪些結果。不 import vscode，才能單獨測試，以後太慢時也能移到 worker
+
+export interface Check {
+  entry: string
+  sources: ReadonlyMap<string, string>    // 檢查時讀到的檔案和內容
+  result: CheckResult
+}
+
+export function isSource(path: string): boolean {
+  return /\.mmv3(\.md)?$/.test(path)
+}
+
+/** entry 不存在時回傳 undefined。 */
+export function checkFrom(entry: string, read: ReadFile): Check | undefined {
+  const sources = new Map<string, string>()
+  const readAndRemember = (path: string) => {
+    const source = read(path)
+    if (source !== undefined) sources.set(path, source)
+    return source
+  }
+  if (readAndRemember(entry) === undefined) return undefined
+  return { entry, sources, result: checkProject(entry, readAndRemember) }
+}
+
+/** 找出每個檔案屬於哪本書，也就是最外層的章節檔。 */
+export class Books {
+  readonly #known = new Map<string, { source: string; included: string[] }>()
+  #chapters = new Map<string, string[]>()         // 檔案 → 直接 include 它的章節檔
+
+  /** paths 是所有可能的章節檔。內容沒變的檔案不會重新 parse。 */
+  update(paths: Iterable<string>, read: ReadFile): void {
+    this.#chapters = new Map()
+    // 依路徑排序，結果才不會受檔案系統的順序影響
+    for (const path of [...paths].sort()) {
+      const source = read(path)
+      if (source === undefined) continue
+      let known = this.#known.get(path)
+      if (known?.source !== source) {
+        known = { source, included: includedFiles(path, source) }
+        this.#known.set(path, known)
+      }
+      for (const target of known.included) {
+        const chapters = this.#chapters.get(target)
+        if (chapters) chapters.push(path)
+        else this.#chapters.set(target, [path])
+      }
+    }
+  }
+
+  /** 有很多本時選路徑排在最前面的。不屬於任何一本時就是 path 自己。 */
+  entryOf(path: string): string {
+    const seen = new Set([path])
+    const roots: string[] = []
+    // Set 在走訪途中加入的元素也會被走訪到
+    for (const file of seen) {
+      const chapters = this.#chapters.get(file)
+      if (!chapters && file !== path) roots.push(file)
+      for (const chapter of chapters ?? []) seen.add(chapter)
+    }
+    return roots.sort()[0] ?? path
+  }
+}
+
+/**
+ * 檢查 open 裡的每個檔案所屬的書，每本只檢查一次。
+ * preferred 是使用者指定的起點，用不到那個檔案時才自動尋找。
+ */
+export function checkOpen(
+  open: Iterable<string>,
+  books: Books,
+  read: ReadFile,
+  preferred: (path: string) => string | undefined,
+): Map<string, Check> {
+  const checks = new Map<string, Check | undefined>()
+  const from = (entry: string) => {
+    if (!checks.has(entry)) checks.set(entry, checkFrom(entry, read))
+    return checks.get(entry)
+  }
+  const result = new Map<string, Check>()
+  for (const path of open) {
+    const entry = preferred(path)
+    const chosen = entry === undefined ? undefined : from(entry)
+    const check = chosen?.sources.has(path) ? chosen : from(books.entryOf(path))
+    if (check) result.set(path, check)
+  }
+  return result
+}
+
+/**
+ * 每個檔案要顯示的錯誤，沒有錯誤的檔案不列出。
+ * 一個檔案可能在很多本書裡，只顯示一次：打開的檔案用它自己的那本，其他的用最先檢查到的。
+ */
+export function diagnosticsByFile(checks: ReadonlyMap<string, Check>): Map<string, Diagnostic[]> {
+  const owner = new Map(checks)
+  for (const check of checks.values()) {
+    for (const path of check.sources.keys()) if (!owner.has(path)) owner.set(path, check)
+  }
+  const result = new Map<string, Diagnostic[]>()
+  for (const check of new Set(checks.values())) {
+    for (const diagnostic of check.result.diagnostics) {
+      const { file } = diagnostic
+      if (owner.get(file) !== check) continue
+      const list = result.get(file)
+      if (list) list.push(diagnostic)
+      else result.set(file, [diagnostic])
+    }
+  }
+  return result
+}
+
+/** 少了東西時 range 的寬度是零，看不清楚標在哪裡。改從前一個字開始標，也就是該補上的地方。 */
+export function visibleRange(source: string, { from, to }: Range): Range {
+  return from === to ? { from: Math.max(source.slice(0, from).search(/\S\s*$/u), 0), to } : { from, to }
+}
+
+/** 把 offset 換算成行和欄，都從 0 開始。換行的規則和 VS Code 相同。 */
+export function lineLocator(source: string): (offset: number) => { line: number; character: number } {
+  const starts = [0]
+  for (const { index, 0: { length } } of source.matchAll(/\r\n|\r|\n/g)) starts.push(index + length)
+  return (offset) => {
+    const line = starts.findLastIndex((start) => start <= offset)
+    return { line, character: offset - starts[line]! }
+  }
+}
