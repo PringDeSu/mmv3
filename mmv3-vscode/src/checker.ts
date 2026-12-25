@@ -1,4 +1,4 @@
-import { checkProject, includedFiles, type CheckResult, type Diagnostic, type Range, type ReadFile } from 'mmv3'
+import { checkProject, fileLinks, type CheckResult, type Diagnostic, type Range, type ReadFile } from 'mmv3'
 
 // 決定從哪個檔案開始檢查，以及要顯示哪些結果。不 import vscode，才能單獨測試，以後太慢時也能移到 worker
 
@@ -38,7 +38,9 @@ export class Books {
       if (source === undefined) continue
       let known = this.#known.get(path)
       if (known?.source !== source) {
-        known = { source, included: includedFiles(path, source) }
+        // 大多數檔案沒有 include，不用 parse
+        const links = source.includes('include') ? fileLinks(path, source) : []
+        known = { source, included: links.flatMap(({ kind, path }) => (kind === 'include' && path !== undefined ? [path] : [])) }
         this.#known.set(path, known)
       }
       for (const target of known.included) {
@@ -65,15 +67,16 @@ export class Books {
 
 /**
  * 檢查 open 裡的每個檔案所屬的書，每本只檢查一次。
- * preferred 是使用者指定的起點，用不到那個檔案時才自動尋找。
+ * preferred 是使用者指定的起點，用不到那個檔案時才自動尋找。checks 是已經檢查過的起點，會加入新的結果，
+ * 不存在的起點是 undefined。
  */
 export function checkOpen(
   open: Iterable<string>,
   books: Books,
   read: ReadFile,
   preferred: (path: string) => string | undefined,
+  checks = new Map<string, Check | undefined>(),
 ): Map<string, Check> {
-  const checks = new Map<string, Check | undefined>()
   const from = (entry: string) => {
     if (!checks.has(entry)) checks.set(entry, checkFrom(entry, read))
     return checks.get(entry)
@@ -110,9 +113,11 @@ export function diagnosticsByFile(checks: ReadonlyMap<string, Check>): Map<strin
   return result
 }
 
-/** 少了東西時 range 的寬度是零，看不清楚標在哪裡。改從前一個字開始標，也就是該補上的地方。 */
+/** 少了東西時 range 的寬度是零，而且可能在下一行的開頭。改標在前一個字，也就是該補上的地方。 */
 export function visibleRange(source: string, { from, to }: Range): Range {
-  return from === to ? { from: Math.max(source.slice(0, from).search(/\S\s*$/u), 0), to } : { from, to }
+  if (from !== to) return { from, to }
+  const last = /(\S)\s*$/u.exec(source.slice(0, from))
+  return last ? { from: last.index, to: last.index + last[1]!.length } : { from: 0, to }
 }
 
 /** 把 offset 換算成行和欄，都從 0 開始。換行的規則和 VS Code 相同。 */

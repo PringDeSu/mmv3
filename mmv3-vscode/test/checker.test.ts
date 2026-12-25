@@ -63,6 +63,10 @@ test('指定的起點用不到目前的檔案，或不存在時，自動尋找',
   const { check } = setup({ '/a.mmv3': 'include "./x.mmv3";', '/b.mmv3': 'include "./x.mmv3";', '/x.mmv3': '', '/y.mmv3': '' })
   assert.deepEqual(check(['/x.mmv3', '/y.mmv3'], '/b.mmv3').entries, { '/x.mmv3': '/b.mmv3', '/y.mmv3': '/y.mmv3' })
   assert.deepEqual(check(['/x.mmv3'], '/nope.mmv3').entries, { '/x.mmv3': '/a.mmv3' })
+  // 狀態列靠這個分辨「不存在」和「沒有用到目前的檔案」
+  const checks = new Map()
+  checkOpen(['/y.mmv3'], new Books(), (path) => (path === '/nope.mmv3' ? undefined : ''), () => '/nope.mmv3', checks)
+  assert.deepEqual([checks.has('/nope.mmv3'), checks.get('/nope.mmv3')], [true, undefined])
 })
 
 test('同一個檔案的錯誤只顯示一次，打開的檔案用它自己的書', () => {
@@ -79,7 +83,7 @@ test('位置', () => {
   const locate = lineLocator('ab\r\nc\n\nd')
   assert.deepEqual([0, 2, 4, 6, 7, 8].map((offset) => { const { line, character } = locate(offset); return [line, character] }),
     [[0, 0], [0, 2], [1, 0], [2, 0], [3, 0], [3, 1]])
-  assert.deepEqual(visibleRange('ab  \n', { from: 5, to: 5 }), { from: 1, to: 5 })
+  assert.deepEqual(visibleRange('ab  \n', { from: 5, to: 5 }), { from: 1, to: 2 })
   assert.deepEqual(visibleRange('  ', { from: 2, to: 2 }), { from: 0, to: 2 })
   assert.deepEqual(visibleRange('abc', { from: 0, to: 2 }), { from: 0, to: 2 })
 })

@@ -1,5 +1,7 @@
 **
 !dist/extension.cjs
+!dist/preview.css
+!dist/fonts/**
 !language-configuration.json
 !snippets/**
 !syntaxes/**

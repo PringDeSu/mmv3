@@ -96,6 +96,25 @@ const tests: Record<string, () => Promise<void>> = {
     assert.deepEqual(await tokens('preface.mmv3.md'), [])
   },
 
+  async '預覽把區塊變成卡片，內容是還沒存檔的最新版本'() {
+    const render = (document: vscode.TextDocument) => vscode.commands.executeCommand<string>('markdown.api.render', document)
+    const { document } = await open('ch1/id.mmv3.md')
+    await waitFor([])
+    assert.match(await render(document), /<div class="mmv3-card">.*✓.*id="mmv3-id-qed"/s)
+
+    // 不等待檢查，馬上排版
+    const base = await open('base.mmv3.md')
+    await replace(base, 'axiom ax-2()', 'axiom ax-two()')
+    assert.match(await render(document), /沒有可以引用的 <code>ax-2<\/code>/)
+    assert.match(await render(base.document), /ax-two/)
+    await vscode.commands.executeCommand('undo')
+    assert.doesNotMatch(await render(document), /mmv3-error/)
+
+    const book = await render((await open('book.mmv3.md')).document)
+    assert.equal(book.match(/<a href="[^"]*" data-href="[^"]*">/g)?.length, 4)
+    assert.match(book, /language-text/)
+  },
+
   async '新增區塊的 snippet'() {
     const editor = await open('preface.mmv3.md')
     const end = editor.document.lineAt(editor.document.lineCount - 1).range.end
