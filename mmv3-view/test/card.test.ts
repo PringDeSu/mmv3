@@ -144,7 +144,7 @@ test('只有 mmv3 區塊變成卡片', () => {
   const source = `# 標題\n\n${block(base)}\n\`\`\`text\naxiom\n\`\`\`\n\n- 清單\n\n  \`\`\`mmv3\n  axiom a() {\n\n    ph\n  } = ph;\n  \`\`\`\n\n> \`\`\`mmv3\n> axiom b() {} = ph;\n> \`\`\`\n`
   const html = render(source)
   assert.deepEqual([...html.matchAll(/ id="([^"]*)"/g)].map(([, id]) => id), ['mmv3-ax-mp', 'mmv3-ax-1', 'mmv3-a', 'mmv3-b'])
-  assert.match(html, /<div data-line="2"><div class="mmv3-simple"><div class="mmv3-card mmv3-row">/)
+  assert.match(html, /<div data-line="2"><div class="mmv3-simple"><div class="mmv3-card mmv3-row code-line" data-line="3">/)
   assert.match(html, /class="language-text">axiom/)
   assert.doesNotMatch(html, /沒有檢查/)
   assert.match(render('```mmv3 option\ntype a #000000;\n```'), /mmv3-card.*unexpected/s)

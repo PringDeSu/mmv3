@@ -69,7 +69,7 @@ function toBlock(context: Context, range: Range, links: FileLink[], declarations
   const rest = errors.get(undefined)
   return html`${links.length !== 0 && html`<div class="mmv3-card">${links.map((link) => toLink(context, link))}</div>`
   }${group(declarations).map((item) => (Array.isArray(item)
-    ? html`<div class="mmv3-simple">${item.map((declaration) => toSimple(declaration, errors.get(declaration)))}</div>`
+    ? html`<div class="mmv3-simple">${item.map((declaration) => toSimple(context, declaration, errors.get(declaration)))}</div>`
     : toStatement(context, item, errors.get(item))))
   }${rest && html`<div class="mmv3-card">${rest}</div>`
   }${links.length === 0 && declarations.length === 0 && !rest && html`<div class="mmv3-card mmv3-note">空的區塊</div>`}`
@@ -108,9 +108,9 @@ function countErrors({ sources, result }: Check, path: string): number {
   return result.diagnostics.filter(({ file }) => files.has(file)).length
 }
 
-function toSimple({ kind, name, ok, type, symbol }: JsonDeclaration, errors: Html[] = []): Html {
+function toSimple(context: Context, { kind, name, ok, range, type, symbol }: JsonDeclaration, errors: Html[] = []): Html {
   const params = symbol && symbol.params.length !== 0 && ` (${symbol.params.join(', ')})`
-  return html`<div class="mmv3-card mmv3-row"><span class="mmv3-kind">${symbol?.isVar ? 'var' : kind}</span><span class="mmv3-name">${name ?? '?'}</span><span>${
+  return html`<div class="mmv3-card mmv3-row code-line" data-line="${context.lineOf(range.from)}"><span class="mmv3-kind">${symbol?.isVar ? 'var' : kind}</span><span class="mmv3-name">${name ?? '?'}</span><span>${
     type && html`<span class="mmv3-swatch" style="background: ${type.color}"></span> <code>${type.color}</code>`}${
     symbol && html`${tex(symbol.latex)} <span class="mmv3-note">${symbol.type}${params}</span>`
   }</span><span>${outcome(ok)}</span>${errors}</div>`
