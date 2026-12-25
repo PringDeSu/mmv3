@@ -1,0 +1,190 @@
+/* 公式的樣式要和產生公式的 KaTeX 同一版。內建的 Markdown 預覽使用較舊的版本，兩份可以同時存在 */
+@import "katex/dist/katex.min.css";
+
+.mmv3-card {
+  margin: 1em 0;
+  padding: 0.75em 1em;
+  border: 1px solid var(--vscode-widget-border, var(--vscode-panel-border, #8884));
+  border-radius: 6px;
+  background: var(--vscode-textBlockQuote-background, #8881);
+}
+
+.mmv3-card > * + * {
+  margin-top: 1em;
+}
+
+.mmv3-kind,
+.mmv3-note {
+  color: var(--vscode-descriptionForeground);
+  font-size: 0.9em;
+}
+
+.mmv3-simple .mmv3-note {
+  margin-left: 0.5em;
+}
+
+.mmv3-name {
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-weight: 600;
+}
+
+.mmv3-ok {
+  color: var(--vscode-testing-iconPassed, #388a34);
+}
+
+.mmv3-error {
+  color: var(--vscode-errorForeground, #c72e0f);
+}
+
+/* 每一列的欄位對齊整張表 */
+.mmv3-rows,
+.mmv3-simple {
+  display: grid;
+  column-gap: 1em;
+}
+
+.mmv3-rows {
+  grid-template-columns: max-content max-content minmax(0, 1fr);
+  margin-top: 0.5em;
+}
+
+.mmv3-simple {
+  grid-template-columns: max-content max-content minmax(0, 1fr) max-content;
+}
+
+.mmv3-row,
+.mmv3-rows > details {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+}
+
+.mmv3-row {
+  align-items: baseline;
+  padding: 0.2em 0;
+}
+
+.mmv3-rows .mmv3-row > :not(:last-child) {
+  color: var(--vscode-descriptionForeground);
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: 0.9em;
+}
+
+/* 結論和證明之間的線，沒有證明時不需要 */
+.mmv3-conclusion:not(:last-child) {
+  margin-bottom: 0.3em;
+  padding-bottom: 0.5em;
+  border-bottom: 1px solid var(--vscode-widget-border, var(--vscode-panel-border, #8884));
+}
+
+/* 瀏覽器會把 summary 以外的內容包在 ::details-content 裡，它也要對齊整張表的欄位 */
+.mmv3-rows > details[open]::details-content {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+}
+
+.mmv3-line > summary {
+  cursor: pointer;
+}
+
+.mmv3-line > summary:hover {
+  background: var(--vscode-list-hoverBackground, #8882);
+}
+
+.mmv3-subst {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 3;
+  column-gap: 1.5em;
+  padding-bottom: 0.4em;
+  color: var(--vscode-descriptionForeground);
+  font-size: 0.85em;
+}
+
+/* 每一列是 arg 和對應的 hypothesis，最後是結論 */
+.mmv3-cited {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: baseline;
+  column-gap: 0.75em;
+}
+
+.mmv3-cited > span {
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: 0.9em;
+}
+
+.mmv3-cited > span:not(.mmv3-error) {
+  color: var(--vscode-descriptionForeground);
+}
+
+.mmv3-swatch {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  border: 1px solid var(--vscode-widget-border, #8888);
+  border-radius: 3px;
+  vertical-align: text-bottom;
+}
+
+/* 說明文字裡有錯的 term 和引用 */
+.mmv3-wrong {
+  text-decoration: underline wavy;
+  text-underline-offset: 0.2em;
+}
+
+/* 引用的敘述，滑鼠移到連結上才顯示。空間不夠時改放在上面或左邊 */
+.mmv3-cite {
+  anchor-name: --mmv3-cite;
+  anchor-scope: --mmv3-cite;
+}
+
+.mmv3-popup {
+  display: none;
+  position: fixed;
+  z-index: 10;
+  position-anchor: --mmv3-cite;
+  position-area: block-end span-inline-end;
+  position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: baseline;
+  gap: 0.3em 0.75em;
+  width: max-content;
+  max-width: min(40em, 90vw);
+  padding: 0.5em 0.75em;
+  border: 1px solid var(--vscode-editorHoverWidget-border, #8888);
+  border-radius: 4px;
+  background: var(--vscode-editorHoverWidget-background, #f8f8f8);
+  color: var(--vscode-editorHoverWidget-foreground, inherit);
+  /* 標題和表格裡的引用也用相同的樣子 */
+  font-size: var(--markdown-font-size, 14px);
+  font-weight: normal;
+  text-align: start;
+}
+
+.mmv3-cite:hover > .mmv3-popup,
+.mmv3-cite:has(> a:focus-visible) > .mmv3-popup {
+  display: grid;
+}
+
+/* 名稱和「必須相異」佔滿整列 */
+.mmv3-popup > :not(.mmv3-label, .mmv3-tex, .mmv3-error) {
+  grid-column: 1 / -1;
+}
+
+.mmv3-label {
+  color: var(--vscode-descriptionForeground);
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: 0.9em;
+}
+
+/* 公式的顏色來自檔案，見 src/tex.ts。檔案裡的顏色通常是為白色背景選的，所以深色時把太暗的調亮，
+   半透明的（還沒決定的變數）也比較不透明 */
+:is(.mmv3-card, .mmv3-inline) .katex [style*="--color"] {
+  color: var(--color);
+}
+
+:is(.vscode-dark, .vscode-high-contrast:not(.vscode-high-contrast-light)) :is(.mmv3-card, .mmv3-inline) .katex [style*="--color"] {
+  color: oklch(from var(--color) max(l, 0.72) c h / calc(alpha * 0.7 + 0.3));
+}
