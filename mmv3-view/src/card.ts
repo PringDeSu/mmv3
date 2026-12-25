@@ -1,6 +1,7 @@
 import { codeBlocks, fileLinks, toJson, type Diagnostic, type FileLink, type JsonDeclaration, type JsonLine, type JsonStatement, type JsonTerm, type Range } from 'mmv3'
 import { lineLocator, visibleRange, type Check } from './checker.ts'
 import { html, type Html } from './html.ts'
+import { messages, type Language, type Messages } from './messages.ts'
 import { PROVABLE, tex } from './tex.ts'
 
 // 把 mmv3 區塊變成卡片，每個宣告一張。只產生 HTML，展開和收合用 <details>，不需要 script
@@ -25,9 +26,10 @@ interface Context {
   diagnostics: readonly Diagnostic[]      // 這個檔案的錯誤
   lineOf: (offset: number) => number
   ids: Set<string>                        // 這個檔案已經用過的 id
+  say: Messages
 }
 
-export function toCards(check: Check, path: string): Card[] {
+export function toCards(check: Check, path: string, language: Language): Card[] {
   const source = check.sources.get(path)
   if (source === undefined) return []
   const locate = lineLocator(source)
@@ -37,6 +39,7 @@ export function toCards(check: Check, path: string): Card[] {
     diagnostics: result.diagnostics.filter(({ file }) => file === path),
     lineOf: (offset) => locate(offset).line,
     ids: new Set(),
+    say: messages[language],
   }
   const declarations = toJson({ ...result, declarations: result.declarations.filter(({ file }) => file === path) }).declarations
   const links = fileLinks(path, source)
@@ -53,6 +56,7 @@ export function toCards(check: Check, path: string): Card[] {
 
 /** include 和 import 一張，每個宣告各一張，最後是不屬於任何宣告的錯誤。 */
 function toBlock(context: Context, range: Range, links: FileLink[], declarations: JsonDeclaration[]): Html {
+  const { say } = context
   const source = context.check.sources.get(context.path)!
   const errors = new Map<JsonDeclaration | undefined, Html[]>()
   for (const { code, message, range: position } of context.diagnostics) {
@@ -63,7 +67,7 @@ function toBlock(context: Context, range: Range, links: FileLink[], declarations
     // 已經顯示在某一行證明裡
     if (!WHOLE.has(code) && owner?.statement?.proof.some((line) => isInside(position, line.range))) continue
     const list = errors.get(owner) ?? []
-    list.push(html`<div class="mmv3-error">第 ${context.lineOf(visible.from) + 1} 行：${message}</div>`)
+    list.push(html`<div class="mmv3-error">${say.errorAt(context.lineOf(visible.from) + 1, message)}</div>`)
     errors.set(owner, list)
   }
   const rest = errors.get(undefined)
@@ -72,7 +76,7 @@ function toBlock(context: Context, range: Range, links: FileLink[], declarations
     ? html`<div class="mmv3-simple">${item.map((declaration) => toSimple(context, declaration, errors.get(declaration)))}</div>`
     : toStatement(context, item, errors.get(item))))
   }${rest && html`<div class="mmv3-card">${rest}</div>`
-  }${links.length === 0 && declarations.length === 0 && !rest && html`<div class="mmv3-card mmv3-note">空的區塊</div>`}`
+  }${links.length === 0 && declarations.length === 0 && !rest && html`<div class="mmv3-card mmv3-note">${say.emptyBlock}</div>`}`
 }
 
 /** 連續的 type 和 symbol 放在一起，欄位才能對齊。 */
@@ -87,14 +91,14 @@ function group(declarations: JsonDeclaration[]): (JsonDeclaration | JsonDeclarat
   return result
 }
 
-function toLink({ check, path, lineOf }: Context, { kind, path: target, range }: FileLink): Html {
+function toLink({ check, path, lineOf, say }: Context, { kind, path: target, range }: FileLink): Html {
   const text = check.sources.get(path)!.slice(range.from, range.to)
   const found = target !== undefined && check.sources.has(target)
   const errors = found ? countErrors(check, target) : 0
   const href = encodeURI(text)
   return html`<div class="code-line" data-line="${lineOf(range.from)}"><span class="mmv3-kind">${kind}</span> ${
-    found ? html`<a href="${href}" data-href="${href}">${text}</a> ${outcome(errors === 0)}${errors !== 0 && html` <span class="mmv3-error">${errors} 個錯誤</span>`}`
-    : html`<code>${text}</code> ${outcome(false)} <span class="mmv3-error">${target === undefined ? '路徑要以 ./ 或 ../ 開頭' : '讀不到檔案'}</span>`
+    found ? html`<a href="${href}" data-href="${href}">${text}</a> ${outcome(errors === 0, say)}${errors !== 0 && html` <span class="mmv3-error">${say.errors(errors)}</span>`}`
+    : html`<code>${text}</code> ${outcome(false, say)} <span class="mmv3-error">${target === undefined ? say.invalidPath : say.unreadable}</span>`
   }</div>`
 }
 
@@ -113,19 +117,20 @@ function toSimple(context: Context, { kind, name, ok, range, type, symbol }: Jso
   return html`<div class="mmv3-card mmv3-row code-line" data-line="${context.lineOf(range.from)}"><span class="mmv3-kind">${symbol?.isVar ? 'var' : kind}</span><span class="mmv3-name">${name ?? '?'}</span><span>${
     type && html`<span class="mmv3-swatch" style="background: ${type.color}"></span> <code>${type.color}</code>`}${
     symbol && html`${tex(symbol.latex)} <span class="mmv3-note">${symbol.type}${params}</span>`
-  }</span><span>${outcome(ok)}</span>${errors}</div>`
+  }</span><span>${outcome(ok, context.say)}</span>${errors}</div>`
 }
 
 function toStatement(context: Context, { kind, name, ok, range, statement }: JsonDeclaration, errors: Html[] = []): Html {
+  const { say } = context
   const { dvars, hyps, concl, proof } = statement!
-  const distinct = toDistinct(dvars)
+  const distinct = toDistinct(dvars, say)
   const names = new Set<string>()
   const id = name === undefined ? undefined : uniqueId(context, statementId(name))
-  return html`<div class="mmv3-card"><div${id !== undefined && html` id="${id}"`} class="code-line" data-line="${context.lineOf(range.from)}"><span class="mmv3-kind">${kind}</span> <span class="mmv3-name">${name ?? '（還沒有名稱）'}</span> ${outcome(ok)}</div>${
+  return html`<div class="mmv3-card"><div${id !== undefined && html` id="${id}"`} class="code-line" data-line="${context.lineOf(range.from)}"><span class="mmv3-kind">${kind}</span> <span class="mmv3-name">${name ?? say.noName}</span> ${outcome(ok, say)}</div>${
     distinct && html`<div>${distinct}</div>`
   }<div class="mmv3-rows">${
-    hyps.map((hyp, i) => html`<div class="mmv3-row"><span>!${i}</span><span></span><span>${toSentence(hyp)}</span></div>`)
-  }<div class="mmv3-row mmv3-conclusion"><span title="結論">⇒</span><span></span><span>${toSentence(concl)}</span></div>${
+    hyps.map((hyp, i) => html`<div class="mmv3-row"><span>!${i}</span><span></span><span>${toSentence(hyp, say)}</span></div>`)
+  }<div class="mmv3-row mmv3-conclusion"><span title="${say.conclusion}">⇒</span><span></span><span>${toSentence(concl, say)}</span></div>${
     proof.map((line) => {
       // 有 id 時，在前面插入一行，展開的仍然是原本那一行。名稱重複時不能用
       const isNew = name !== undefined && line.name !== null && !names.has(line.name)
@@ -141,10 +146,10 @@ export function statementId(name: string): string {
 }
 
 /** 沒有條件時是 undefined。 */
-export function toDistinct(dvars: JsonStatement['dvars']): Html | undefined {
+export function toDistinct(dvars: JsonStatement['dvars'], say: Messages): Html | undefined {
   const groups = dvars.filter((group) => group.length !== 0)
   if (groups.length === 0) return undefined
-  return html`<span class="mmv3-note">必須相異：</span>${groups.map((group, i) => html`${i !== 0 && '；'}${group.map((variable, j) => html`${j !== 0 && ', '}${toTerm(variable)}`)}`)}`
+  return html`<span class="mmv3-note">${say.distinct}</span>${groups.map((group, i) => html`${i !== 0 && say.distinctSeparator}${group.map((variable, j) => html`${j !== 0 && ', '}${toTerm(variable)}`)}`)}`
 }
 
 function uniqueId({ ids }: Context, id: string): string | undefined {
@@ -155,14 +160,15 @@ function uniqueId({ ids }: Context, id: string): string | undefined {
 
 /** 一行證明。有結果時顯示結果，沒有時說明還缺什麼。點一下展開 substitution。 */
 function toLine(context: Context, line: JsonLine, { concl }: JsonStatement, theorem: Range, id: string | undefined): Html {
+  const { say } = context
   const { name, cite, args, subst, cited, result, range } = line
   const diagnostics = context.diagnostics.filter((diagnostic) => isInside(diagnostic.range, range) && !WHOLE.has(diagnostic.code))
   const cells = html`<span>${name ?? '?'}</span><span>${cite || '?'} ${args.join(' ')}</span><span>${
-    cited ? toCited(line, cited)
-    : cite && !result ? toUnknown(cite, citableNames(context, theorem, cite))
-    : toSentence(result)
+    cited ? toCited(line, cited, say)
+    : cite && !result ? toUnknown(cite, citableNames(context, theorem, cite), say)
+    : toSentence(result, say)
   }${
-    diagnostics.some(({ code }) => code === 'CONCLUSION_MISMATCH') && html`<div><span class="mmv3-error">結論應該是</span> ${toSentence(concl)}</div>`
+    diagnostics.some(({ code }) => code === 'CONCLUSION_MISMATCH') && html`<div><span class="mmv3-error">${say.expected}</span> ${toSentence(concl, say)}</div>`
   }${
     diagnostics.filter(({ code }) => !EXPLAINED.has(code)).map(({ message }) => html`<div class="mmv3-error">${message}</div>`)
   }</span>`
@@ -174,22 +180,22 @@ function toLine(context: Context, line: JsonLine, { concl }: JsonStatement, theo
 }
 
 /** 引用的 statement，還沒決定的變數是半透明的，以及每個 arg 是否符合它的 hypothesis。 */
-function toCited({ args, checks }: JsonLine, { hyps, concl }: NonNullable<JsonLine['cited']>): Html {
+function toCited({ args, checks }: JsonLine, { hyps, concl }: NonNullable<JsonLine['cited']>, say: Messages): Html {
   return html`<div class="mmv3-cited">${hyps.map((hyp, i) => {
     const check = checks.at(i)
     const isWrong = check?.status === 'mismatch' || check?.status === 'unknown'
-    return html`<span${isWrong && html` class="mmv3-error"`}>${check ? args[i] : '?'}</span><div>${toSentence(hyp)}${
-      check?.status === 'mismatch' && html`<div><span class="mmv3-error">但 ${args[i]} 是</span> ${toSentence(check.term)}</div>`}${
-      check?.status === 'unknown' && html`<div class="mmv3-error">沒有 ${args[i]}</div>`}${
-      check?.status === 'unproved' && html`<div class="mmv3-note">${args[i]} 還沒有結果</div>`
+    return html`<span${isWrong && html` class="mmv3-error"`}>${check ? args[i] : '?'}</span><div>${toSentence(hyp, say)}${
+      check?.status === 'mismatch' && html`<div><span class="mmv3-error">${say.actual(args[i]!)}</span> ${toSentence(check.term, say)}</div>`}${
+      check?.status === 'unknown' && html`<div class="mmv3-error">${say.unknownArg(args[i]!)}</div>`}${
+      check?.status === 'unproved' && html`<div class="mmv3-note">${say.unprovedArg(args[i]!)}</div>`
     }</div>`
-  })}<span title="結論">⇒</span><div>${toSentence(concl)}</div></div>${
-    args.length > hyps.length && html`<div class="mmv3-error">多了 ${args.slice(hyps.length).join(' ')}</div>`}`
+  })}<span title="${say.conclusion}">⇒</span><div>${toSentence(concl, say)}</div></div>${
+    args.length > hyps.length && html`<div class="mmv3-error">${say.extraArgs(args.slice(hyps.length).join(' '))}</div>`}`
 }
 
-function toUnknown(cite: string, names: string[]): Html {
-  return html`<span class="mmv3-error">沒有可以引用的 <code>${cite}</code></span>${names.length !== 0 && html`<span class="mmv3-note">，開頭相同的有 ${
-    names.slice(0, MAX_NAMES).map((name, i) => html`${i !== 0 && '、'}<code>${name}</code>`)}${names.length > MAX_NAMES && ' …'}</span>`}`
+function toUnknown(cite: string, names: string[], say: Messages): Html {
+  return html`<span class="mmv3-error">${say.unknownCite} <code>${cite}</code></span>${names.length !== 0 && html`<span class="mmv3-note">${say.similar}${
+    names.slice(0, MAX_NAMES).map((name, i) => html`${i !== 0 && say.similarSeparator}<code>${name}</code>`)}${names.length > MAX_NAMES && ' …'}</span>`}`
 }
 
 /** 這個證明可以引用、名稱以 prefix 開頭的 statement，依名稱排序。 */
@@ -209,13 +215,13 @@ export function toTerm({ text, latex }: JsonTerm): Html {
 }
 
 /** hypothesis、結論和證明的結果，前面有 ⊢。 */
-export function toSentence(term: JsonTerm | null): Html {
-  if (!term) return html`<span class="mmv3-error" title="還沒寫完或有錯">?</span>`
+export function toSentence(term: JsonTerm | null, say: Messages): Html {
+  if (!term) return html`<span class="mmv3-error" title="${say.incomplete}">?</span>`
   return toTerm({ text: term.text, latex: PROVABLE + term.latex })
 }
 
-export function outcome(ok: boolean): Html {
-  return ok ? html`<span class="mmv3-ok" title="通過">✓</span>` : html`<span class="mmv3-error" title="沒有通過">✗</span>`
+export function outcome(ok: boolean, say: Messages): Html {
+  return ok ? html`<span class="mmv3-ok" title="${say.passed}">✓</span>` : html`<span class="mmv3-error" title="${say.failed}">✗</span>`
 }
 
 export function isInside(inner: Range, outer: Range): boolean {

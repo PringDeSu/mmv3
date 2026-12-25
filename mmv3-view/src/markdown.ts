@@ -1,5 +1,6 @@
 import type MarkdownIt from 'markdown-it'
 import { html, Html } from './html.ts'
+import { messages } from './messages.ts'
 import type { Page } from './page.ts'
 
 /**
@@ -18,7 +19,7 @@ export function useMmv3(md: MarkdownIt, pageOf: (env: unknown) => Page | undefin
     const page = pageOf(env)
     if (!page) return code()
     const card = page.cards.find(({ line }) => line === token.map?.[0])
-    if (!card || normalize(card.content) !== normalize(token.content)) return `${html`<div class="mmv3-error">這個區塊沒有檢查</div>`.text}${code()}`
+    if (!card || normalize(card.content) !== normalize(token.content)) return `${html`<div class="mmv3-error">${sayIn(page).uncheckedBlock}</div>`.text}${code()}`
     // 屬性裡有行號，預覽才能跟著編輯器捲動。token 會重複使用，不能修改
     return html`<div${new Html(self.renderAttrs(token))}>${new Html(card.html)}</div>\n`.text
   }
@@ -30,10 +31,12 @@ export function useMmv3(md: MarkdownIt, pageOf: (env: unknown) => Page | undefin
     if (!/^[$@]\s*\S/.test(content)) return code()
     const page = pageOf(env)
     if (!page) return code()
-    return page.inlines.get(normalize(content)) ?? `${code()}${html` <span class="mmv3-error">（沒有檢查）</span>`.text}`
+    return page.inlines.get(normalize(content)) ?? `${code()}${html` <span class="mmv3-error">${sayIn(page).unchecked}</span>`.text}`
   }
   return md
 }
+
+const sayIn = ({ language = 'zh' }: Page) => messages[language]
 
 /** 空白不影響內容，而且兩個 parser 對縮排的處理可能不同。 */
 function normalize(text: string): string {

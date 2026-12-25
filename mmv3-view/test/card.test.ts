@@ -4,6 +4,7 @@ import MarkdownIt from 'markdown-it'
 import { toCards } from '../src/card.ts'
 import { checkFrom } from '../src/checker.ts'
 import { useMmv3 } from '../src/markdown.ts'
+import { messages } from '../src/messages.ts'
 import { isSamePage, toPage } from '../src/page.ts'
 
 const base = String.raw`type wff #0000ff;
@@ -14,7 +15,7 @@ axiom ax-1() {} = imp ph (imp ps ph);`
 const block = (source: string) => `\`\`\`mmv3\n${source}\n\`\`\`\n`
 
 function cards(files: Record<string, string>, path = '/a.mmv3.md', entry = path) {
-  return toCards(checkFrom(entry, (path) => files[path])!, path)
+  return toCards(checkFrom(entry, (path) => files[path])!, path, 'zh')
 }
 
 /** 卡片上的文字。公式以 title 裡的原始寫法代替，沒有 title 時是 {}。同時確認標籤都有成對。 */
@@ -213,4 +214,22 @@ test('sentence 前面有 ⊢，term 沒有', () => {
   const { inlines } = toPage(checkFrom('/a.mmv3.md', () => `${block(base)}\n\`$imp ph ps\` \`@ax-mp\``)!, '/a.mmv3.md')
   assert.deepEqual(formulas(inlines.get('$imp ph ps')!), ['imp ph ps'])
   assert.deepEqual(formulas(inlines.get('@ax-mp')!), ['⊢ ph', '⊢ imp ph ps', '⊢ ps'])
+})
+
+test('英文的卡片', () => {
+  // 每一種說明都出現一次
+  const source = `${block(base)}
+${block(`import "x"; import "./x.mmv3";
+theorem a() { ph } = ps: by { 0: ax-mp !0 !0 !0; 1: ax-mp !9 @0; 2: ax-m; qed: ax-1[ph: ph, ps: ps]; }
+axiom () { ph } = ; axiom d() { dvar ph ps; } = ph;`)}
+${block('')}
+\`@nope\` \`@ax-1\` \`$ph\``
+  const check = checkFrom('/a.mmv3.md', (path) => ({ '/a.mmv3.md': source })[path])!
+  const page = toPage(check, '/a.mmv3.md', 'en')
+  const html = [...page.cards.map(({ html }) => html), ...page.inlines.values()].join('')
+  assert.doesNotMatch(html, /\p{Script=Han}|[，。：；、「」（）]/u)
+  assert.match(html, /title="Passed"/)
+  const unchecked = useMmv3(new MarkdownIt(), () => ({ cards: [], inlines: new Map(), language: 'en' })).render(`${block('axiom')}\n\`$a\``)
+  assert.match(unchecked, /This block was not checked.*\(not checked\)/s)
+  assert.deepEqual(Object.keys(messages.en), Object.keys(messages.zh))
 })

@@ -38,6 +38,7 @@ const html = md.render(check.sources.get(path)!, { page: toPage(check, path) })
 | `card.ts`、`inline.ts` | 區塊的卡片（每個宣告一張），說明文字裡的 term 和引用 |
 | `markdown.ts` | `useMmv3`：讓 markdown-it 顯示上面的內容 |
 | `definition.ts` | `findDefinition`：跳到定義 |
+| `messages.ts` | 卡片裡的文字，有中文和英文。`toPage` 的第三個參數決定語言，預設是中文 |
 | `html.ts`、`tex.ts` | 組成 HTML 並跳脫文字，用 KaTeX 排版並記住結果 |
 
 卡片裡的 id 和屬性可以用來做連結和捲動：
