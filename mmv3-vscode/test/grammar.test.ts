@@ -61,17 +61,34 @@ test('寫到一半的證明不影響後面的宣告', () => {
   assert.deepEqual(colors('theorem t() {} = ph: by {\n  0: a[ph: \n\naxiom b() {} = ph;').slice(-2), ['axiom: storage.type', 'b: entity.name.function'])
 })
 
+test('derive', () => {
+  const derive = ['derive: storage.type', 'con4d: entity.name.function', 'deduction: keyword.other', 'con4: entity.name.function']
+  assert.deepEqual(colors('derive con4d = deduction con4;'), derive)
+  assert.deepEqual(colors('derive con4d // 註解\n  = deduction\n  con4;'), derive.toSpliced(2, 0, '// 註解: comment.line.double-slash'))
+  assert.deepEqual(colors('derive x = m a b.c;').slice(-2), ['a: entity.name.function', 'b.c: entity.name.function'])
+})
+
+test('寫到一半的 derive 和證明，互相不影響', () => {
+  const first = 'derive: storage.type'
+  assert.deepEqual(colors('theorem t() {} = ph: by {\n  0: a[ph: \n\nderive b = m c;').slice(-4), [first, 'b: entity.name.function', 'm: keyword.other', 'c: entity.name.function'])
+  assert.deepEqual(colors('theorem t() {} = ph: by {\n  0: a\n\nderive b = m c;').slice(-4)[0], first)
+  for (const start of ['derive', 'derive a', 'derive a =', 'derive a = m', 'derive a = m b']) {
+    assert.deepEqual(colors(`${start}\naxiom b() {} = ph;`).slice(-2), ['axiom: storage.type', 'b: entity.name.function'], start)
+    assert.deepEqual(colors(`${start}\nderive b = m c;`).slice(-4)[0], first, start)
+  }
+})
+
 // 以核心的 parser 為準，上色的結果要一致
 test('範例檔的上色和 parser 相同', () => {
   const expected: Record<string, string> = {
-    TypeKeyword: 'storage.type', AxiomKeyword: 'storage.type', TheoremKeyword: 'storage.type', VarKeyword: 'storage.modifier', ByKeyword: 'keyword.other',
-    IncludeKeyword: 'keyword.control.import', ImportKeyword: 'keyword.control.import', ColorCode: 'constant.other.color', Type: 'entity.name.type', Cite: 'entity.name.function',
+    TypeKeyword: 'storage.type', AxiomKeyword: 'storage.type', TheoremKeyword: 'storage.type', DeriveKeyword: 'storage.type', VarKeyword: 'storage.modifier', ByKeyword: 'keyword.other',
+    IncludeKeyword: 'keyword.control.import', ImportKeyword: 'keyword.control.import', ColorCode: 'constant.other.color', Type: 'entity.name.type', Cite: 'entity.name.function', Macro: 'keyword.other',
     Arg: 'variable.other.label', Comment: 'comment.line.double-slash', 'TypeDef/Name': 'entity.name.type', 'SymbolDef/Name': 'entity.name.function',
-    'AxiomDef/Name': 'entity.name.function', 'TheoremDef/Name': 'entity.name.function', 'ProofLine/Name': 'variable.other.label', 'VarTableEntry/Var': 'variable.parameter',
+    'AxiomDef/Name': 'entity.name.function', 'TheoremDef/Name': 'entity.name.function', 'DeriveDef/Name': 'entity.name.function', 'ProofLine/Name': 'variable.other.label', 'VarTableEntry/Var': 'variable.parameter',
   }
   const root = new URL('../../mmv3/test/fixtures/valid/', import.meta.url)
   const files = globSync('**/*.mmv3', { cwd: root })
-  assert.notEqual(files.length, 0)
+  assert.ok(files.includes('macro-book/ch2/syl.mmv3'))      // 有 derive
   for (const file of files) {
     const source = readFileSync(new URL(file, root), 'utf8')
     const wanted: string[] = []

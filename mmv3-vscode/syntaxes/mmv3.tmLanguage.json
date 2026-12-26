@@ -18,6 +18,9 @@
       "include": "#statement"
     },
     {
+      "include": "#derive"
+    },
+    {
       "include": "#symbol"
     },
     {
@@ -66,6 +69,36 @@
         }
       }
     },
+    "derive": {
+      "comment": "等號後面第一個是 macro，其餘是來源。寫到一半、還沒有分號時，到下一個宣告為止",
+      "begin": "(?<![0-9A-Za-z_.-])(derive)(?![0-9A-Za-z_.-])(?:\\s+([0-9A-Za-z_.-]+))?",
+      "beginCaptures": {
+        "1": {
+          "name": "storage.type.mmv3"
+        },
+        "2": {
+          "name": "entity.name.function.mmv3"
+        }
+      },
+      "end": ";|(?=(?<![0-9A-Za-z_.-])(?:type|var|axiom|theorem|derive)(?![0-9A-Za-z_.-]))",
+      "patterns": [
+        {
+          "include": "#comment"
+        },
+        {
+          "match": "=\\s*([0-9A-Za-z_.-]+)",
+          "captures": {
+            "1": {
+              "name": "keyword.other.mmv3"
+            }
+          }
+        },
+        {
+          "name": "entity.name.function.mmv3",
+          "match": "[0-9A-Za-z_.-]+"
+        }
+      ]
+    },
     "symbol": {
       "comment": "括號後面要有 =，才不會把 sentence 裡的 imp ph (…) 當成 symbol 的宣告",
       "match": "(?<![0-9A-Za-z_.-])(?:(var)\\s+)?([0-9A-Za-z_.-]+)\\s+([0-9A-Za-z_.-]+)\\s*(?=\\([^()]*\\)\\s*=)",
@@ -89,7 +122,7 @@
           "name": "keyword.other.mmv3"
         }
       },
-      "end": "\\}|(?=(?<![0-9A-Za-z_.-])(?:type|var|axiom|theorem)(?![0-9A-Za-z_.-]))",
+      "end": "\\}|(?=(?<![0-9A-Za-z_.-])(?:type|var|axiom|theorem|derive)(?![0-9A-Za-z_.-]))",
       "patterns": [
         {
           "include": "#comment"
@@ -116,7 +149,7 @@
     },
     "substitution": {
       "begin": "\\[",
-      "end": "\\]|(?=;)|(?=(?<![0-9A-Za-z_.-])(?:type|var|axiom|theorem)(?![0-9A-Za-z_.-]))",
+      "end": "\\]|(?=;)|(?=(?<![0-9A-Za-z_.-])(?:type|var|axiom|theorem|derive)(?![0-9A-Za-z_.-]))",
       "patterns": [
         {
           "include": "#comment"
