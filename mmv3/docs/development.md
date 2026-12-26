@@ -13,10 +13,11 @@ mmv3  ←  mmv3-view  ←  mmv3-vscode
 |---|---|---|
 | `mmv3` | 語言的所有行為：語法、檢查、多個檔案、Markdown、LaTeX | 這份 |
 | `mmv3-view` | 把檢查結果變成卡片、尋找檢查的起點、跳到定義 | [development.md](../../mmv3-view/docs/development.md) |
-| `mmv3-vscode` | VS Code extension | [development.md](../../mmv3-vscode/docs/development.md) |
-| `mmv3-web` | 網頁版 | [development.md](../../mmv3-web/docs/development.md) |
+| `mmv3-vscode` | VS Code extension，正式寫定理的環境 | [development.md](../../mmv3-vscode/docs/development.md) |
+| `mmv3-web` | 網頁版，用來試用和暫時寫一些東西 | [development.md](../../mmv3-web/docs/development.md) |
 
 - 四個 repo 要放在同一個資料夾，因為它們用相對路徑互相連結。
+- 只有正式寫定理時才需要的功能，例如第三方 macro 和展開 `derive`，放在 `mmv3-vscode`，不放在 `mmv3-web`。
 - 每個 repo 只做自己的事。下游需要不同的行為時，到上游修改，不要在下游繞過或重寫。
 
 ## 檢查的流程
@@ -39,6 +40,7 @@ mmv3  ←  mmv3-view  ←  mmv3-vscode
 | `elaborate.ts`、`sentence.ts` | 把宣告轉成 kernel 的物件：尋找名稱、組成 term、補上 substitution、產生錯誤訊息 |
 | `macro.ts` | Macro 的介面，執行 macro 並接住它的錯誤 |
 | `macros/` | 內建的 macro，只能使用介面提供的東西 |
+| `expand.ts` | 把 `derive` 寫成一般的定理 |
 | `latex.ts`、`json.ts` | 顯示用的輸出 |
 | `index.ts` | 對外的 API |
 | `cli.ts`、`server.ts` | 命令列和本機的 server。只有它們可以使用 Node 的 API |

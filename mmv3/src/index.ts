@@ -4,6 +4,7 @@
 export { check, checkBook, checkProject, fileLinks, syntaxTree, type CheckResult, type FileLink, type Inline, type ReadFile } from "./check.ts";
 export type { Diagnostic } from "./diagnostic.ts";
 export type { ArgCheck, Declaration, LineDetail, StatementDetail } from "./elaborate.ts";
+export { expandDerive } from "./expand.ts";
 export { toJson } from "./json.ts";
 export type { JsonDeclaration, JsonLine, JsonResult, JsonStatement, JsonSymbol, JsonTerm } from "./json.ts";
 export type { Sym, Term, Type } from "./kernel/index.ts";

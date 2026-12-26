@@ -80,6 +80,15 @@ theorem con4d() { imp ph (imp (neg ps) (neg ch)) } = imp ph (imp ch ps): by {
 - 改變既有的順序，會改變所有產生的定理。在後面增加則沒有影響。
 - `syl` 本身需要 `a1i` 和 `a2i`。可以先用 `inference` 產生它們，再手寫 `syl`，之後才能使用 `deduction`。
 
+## 展開成一般的定理
+
+展開是把原始碼裡的 `derive` 換成上面「等同於」的寫法，結果相同，但不再需要 macro。用在想手動修改證明，或把書交給沒有那個 macro 的地方，例如只有內建 macro 的網頁版。
+
+在 VS Code 使用[展開的指令](../../mmv3-vscode/README.md#展開-derive)，其他程式使用 [`expandDerive`](api.md#給編輯器和預覽使用)。
+
+- 通過的 `derive` 才能展開。產生的 term 超過 1000 個 symbol 時也不行，因為 term 寫出來可能非常長。
+- 整本書都展開後，可以刪掉設定檔的 `macros`。留著不存在的 macro 仍然是錯誤（`MACRO_UNKNOWN`）。
+
 ## 錯誤代號
 
 | 代號 | 意思 | 標示的位置 |
@@ -122,6 +131,7 @@ checkBook("book.settings.json", read, { macros: [...builtinMacros, weaken] });
 
 - Term 只能用 `context` 建立，或取自來源。不能自己組成 object。
 - `proof` 的寫法和手寫的證明相同。`subst` 沒有列出的變數由 args 推得，再沒有就代入自己，等同 `..`。
+- 每一行的名稱要能寫在原始碼裡，例如不能有空白，也不能是保留字，否則沒辦法展開。
 - 來源不符合需要時用 `fail`，說出是哪個定理、哪裡不符合。
 - 同樣的輸入要得到同樣的結果，不能依賴時間、亂數、網路或之前的呼叫。
 - 名稱要寫成 `作者.名稱`，沒有前綴的保留給內建的。

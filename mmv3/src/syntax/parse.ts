@@ -127,6 +127,13 @@ export function parse(source: string, parts: readonly Part[] = [{ top: "Program"
   };
 }
 
+/** 能不能在原始碼裡當作名稱，保留字不行。 */
+export function isName(text: string): boolean {
+  const { inlines: [inline], errors } = parse(text, [{ top: "InlineCite", ranges: [{ from: 0, to: text.length }] }]);
+  // 前後的空白和註解會被略過，所以要和整個 text 比對
+  return errors.length === 0 && inline?.kind === "cite" && inline.cite?.text === text;
+}
+
 function inlines(source: string, tree: Tree): InlineNode[] {
   const result: InlineNode[] = [];
   for (let node = tree.topNode.firstChild; node; node = node.nextSibling) {

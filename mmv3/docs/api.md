@@ -57,6 +57,7 @@ const data = toJson(result);                                    // 可以傳給 
 | `resolvePath`、`normalizePath` | 處理路徑，規則和 `include` 相同 |
 | `isBookSettings(path)` | 是不是設定檔，由檔名決定 |
 | `bookEntry(path, source)` | 設定檔裡的 `entry`，正規化後的路徑。不知道書從哪裡開始時是 `undefined` |
+| `expandDerive(declaration, source)` | 把 `derive` 寫成[一般的定理](macro.md#展開成一般的定理)，用來取代 `declaration.range`。`source` 是檢查時的內容。不能展開時是 `undefined` |
 
 - 引用和清單裡的區塊，`content` 的每一行各一段，不含前面的 `>` 或縮排。
 - `inlines` 的 `text` 是排版後的內容。相同的 `text` 結果一定相同，所以排版時不需要位置就能找到對應的結果。

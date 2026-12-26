@@ -215,7 +215,8 @@ const whole = "derive t = my.macro ax-1;";
 
 test("Macro 寫錯時，只有那個 derive 不通過", () => {
   const line = (cite: string, ...args: string[]) => ({ name: "qed", cite, args });
-  const cases: [string, Parameters<typeof custom>[0], code: string, marked: string, message: RegExp][] = [
+  type Case = [string, Parameters<typeof custom>[0], code: string, marked: string, message: RegExp];
+  const cases: Case[] = [
     ["丟出例外", () => { throw new Error("oops"); }, "MACRO_FAILED", "ax-1", /^my\.macro: unexpected error: oops$/],
     ["丟出的不是 Error", () => { throw "oops"; }, "MACRO_FAILED", "ax-1", /unexpected error: oops/],
     ["太深的遞迴", function deep(...args): DerivedTheorem { return deep(...args); }, "MACRO_FAILED", "ax-1", /unexpected error/],
@@ -223,6 +224,8 @@ test("Macro 寫錯時，只有那個 derive 不通過", () => {
     ["錯的結論", ({ concl }, { app }) => ({ hyps: [concl], concl: app("ph"), proof: [line("ax-1")] }), "CONCLUSION_MISMATCH", whole, /the proof shows "imp ph \(imp ps ph\)", but the theorem states "ph"/],
     ["錯的 arg", ({ concl }, { app }) => ({ hyps: [app("ph")], concl, proof: [line("ax-mp", "!0", "!0")] }), "ARG_MISMATCH", whole, /does not match/],
     ["沒有證明", ({ concl }) => ({ hyps: [], concl, proof: [] }), "QED_MISSING", whole, /qed/],
+    ...["a b", "by", "..", "", " 0", "0//"].map((name): Case =>
+      ["不能寫在原始碼裡的名稱", ({ concl }) => ({ hyps: [], concl, proof: [{ ...line("ax-1"), name }, line("ax-1")] }), "MACRO_FAILED", "ax-1", /cannot be the name of a proof line$/]),
     ["自己組出來的 term", ({ concl }) => ({ hyps: [{ ...concl }], concl, proof: [line("ax-1")] }), "MACRO_FAILED", "ax-1", /made by the context/],
     ["substitution 裡自己組出來的 term", ({ concl }) => ({ hyps: [], concl, proof: [{ ...line("ax-1"), subst: new Map([["ph", { ...concl }]]) }] }), "MACRO_FAILED", "ax-1", /made by the context/],
     ["型別不對", ({ concl }, { app }) => ({ hyps: [], concl, proof: [{ ...line("ax-1"), subst: new Map([["ph", app("x")]]) }] }), "SUBST_TYPE", whole, /^my\.macro: "ph" must be wff, but this is setvar$/],

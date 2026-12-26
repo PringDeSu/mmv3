@@ -265,13 +265,11 @@ builtinMacros: readonly Macro[]                           // macros 省略時的
 |---|---|
 | VS Code | 別的 extension 呼叫 `registerMacro(macro)` |
 | CLI | `--macro ./my-macro.js`，由執行的人明確指定 |
-| Web | Build 時加入清單。執行時載入別人的程式需要隔離，見 [mmv3-web 的計劃](../../mmv3-web/docs/macro-plan.md#第三方-macro) |
+| Web | 只有內建的。使用第三方 macro 的書先在 VS Code [展開](macro.md#展開成一般的定理)，理由見 [mmv3-web 的計劃](../../mmv3-web/docs/macro-plan.md#第三方-macro) |
 
 Kernel 只保證錯的定理不會通過，不管 macro 的程式做了什麼其他事。安裝它的人要自己信任它。
 
 ## 之後再說
 
-- `mmv3 expand`：把 `derive` 轉成一般的 `theorem`，讓使用第三方 macro 的書在任何地方都能檢查。
-- 在預覽裡展開產生的證明。
 - 設定檔錯誤的精確位置。
 - 介面穩定之後加上版本。

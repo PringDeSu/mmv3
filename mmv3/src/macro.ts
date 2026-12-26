@@ -1,4 +1,5 @@
 import type { Env, KernelError, Result, Sym, Term, Thm } from "./kernel/index.ts";
+import { isName } from "./syntax/parse.ts";
 
 // Macro 由已經成立的 statement 產生一個定理，見 docs/macro.md。
 // 它不受信任：產生的定理和手寫的一樣要通過 kernel，寫錯時只會不通過。
@@ -37,7 +38,7 @@ export interface DerivedTheorem {
 
 /** 和手寫的一行證明相同。Distinct variables 由核心計算。 */
 export interface DerivedLine {
-  readonly name: string;                          // 最後一行是 "qed"
+  readonly name: string;                          // 最後一行是 "qed"。要能寫在原始碼裡，否則不能展開
   readonly cite: string;
   readonly subst?: ReadonlyMap<string, Term>;     // 沒有寫的由 args 推得，再沒有就代入自己，等同 ".."
   readonly args: readonly string[];               // "!0"、"@1"
@@ -103,7 +104,7 @@ export function runMacro({ macro, settings }: EnabledMacro, sources: readonly Th
       hyps: hyps.map(own),
       concl: own(concl),
       proof: proof.map(({ name, cite, subst, args }) => ({
-        name, cite, args: [...args],
+        name: isName(name) ? name : stop("MACRO_FAILED", `"${name}" cannot be the name of a proof line`), cite, args: [...args],
         subst: new Map([...subst ?? []].map(([variable, term]) => [variable, own(term)])),
       })),
     };
