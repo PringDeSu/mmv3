@@ -108,11 +108,18 @@ test("產生的定理和手寫的一樣可以引用，distinct variables 也有�
   assert.deepEqual(errors, [["DVAR_VIOLATION", "qed: ax5i[..] !0;"]]);
 });
 
-test("宣告的內容：kind 是 theorem，沒有證明的行，註明由什麼產生", () => {
-  const { result } = derive("derive con4d = deduction con4;");
-  const { kind, statement, derived } = result.declarations.at(-1)!;
-  assert.deepEqual([kind, statement?.proof, derived], ["theorem", [], { macro: "deduction", sources: ["con4"] }]);
-  assert.deepEqual(toJson(result).declarations.at(-1)!.derived, derived);
+test("宣告的內容和手寫的定理相同，另外註明由什麼產生", () => {
+  const { result } = derive(`derive con4d = deduction con4;
+    theorem same() { imp ph (imp (neg ps) (neg ch)) } = imp ph (imp ch ps): by { 0: con4[ph: ps, ps: ch]; qed: syl !0 @0; }`);
+  const [made, written] = toJson(result).declarations.slice(-2).map(({ kind, range, statement }) =>
+    ({ kind, range, statement: { ...statement, proof: statement!.proof.map(({ range, ...line }) => line) }, ranges: statement!.proof.map(({ range }) => range) }));
+  assert.deepEqual([made!.kind, made!.statement], [written!.kind, written!.statement]);
+  // 產生的行沒有自己的位置
+  assert.deepEqual(made!.ranges, [made!.range, made!.range]);
+
+  const { derived } = result.declarations.at(-2)!;
+  assert.deepEqual(derived, { macro: "deduction", sources: ["con4"] });
+  assert.deepEqual(toJson(result).declarations.at(-2)!.derived, derived);
   assert.equal(toJson(result).declarations.find(({ name }) => name === "syl")!.derived, undefined);
 });
 
@@ -148,7 +155,8 @@ test("需要的定理還沒有宣告時，標在整個 derive，仍然有敘述"
   const { declarations, errors, messages } = run({ "main.mmv3": `${prop}var wff th() = "t"; ${source}` }, "main.mmv3", settings);
   assert.deepEqual(errors, [["main.mmv3", "UNKNOWN_STATEMENT", source]]);
   assert.equal(messages[0], 'deduction: unknown statement "syl"');
-  assert.deepEqual([declarations.at(-1)!.ok, declarations.at(-1)!.statement?.hyps.length], [false, 1]);
+  const { ok, statement } = declarations.at(-1)!;
+  assert.deepEqual([ok, statement?.hyps.length, statement?.proof], [false, 1, []]);
 });
 
 test("來源和 macro 用到的名稱都要在看得到的檔案", () => {

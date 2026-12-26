@@ -195,7 +195,7 @@ builtinMacros: readonly Macro[]                           // macros 省略時的
 - `checkBook` 讀不到設定檔時 throw，和 `checkProject` 讀不到 entry 相同。其餘問題放在 `diagnostics`。
 - 設定檔的內容經過同一個 `read`，所以編輯器還沒存檔的設定也有效。
 - `Declaration` 增加 `derived?: { macro: string; sources: string[] }`，`toJson` 也要輸出。`kind` 仍然是 `theorem`。
-- 產生的定理，`statement.proof` 是空的：那些行在原始碼裡沒有位置，如果都標在 `derive` 上，下游會把同一個錯誤顯示在每一行。
+- 產生的定理，`statement.proof` 和手寫的相同，`range` 都是整個 `derive`。沒通過時是空的：錯誤也標在整個 `derive`，下游會把同一個錯誤顯示在每一行。
 
 ## 錯誤代號
 

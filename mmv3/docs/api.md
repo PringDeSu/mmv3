@@ -94,7 +94,7 @@ const data = toJson(result);                                    // 可以傳給 
 - 依 `kind` 會有 `type`（`{ color }`）、`symbol`（`{ type, params, isVar, latex }`）或 `statement`。
 - 看不懂或有錯的部分是 `null`。
 - `proof` 是每一行引用的 statement、完整的 substitution（包含自動補上的）和得到的結果。
-- 用 `derive` 產生的定理，`kind` 也是 `theorem`，另外有 `derived`（`{ macro, sources }`）。它的 `proof` 是空的，因為那些行在原始碼裡沒有位置。沒有通過時可能沒有 `statement`。
+- 用 `derive` 產生的定理，`kind` 也是 `theorem`，另外有 `derived`（`{ macro, sources }`）。它的 `proof` 和手寫的相同，但是那些行在原始碼裡沒有位置，`range` 都是整個 `derive`。沒有通過時 `proof` 是空的，也可能沒有 `statement`。
 - `result` 是 `null` 的行會說明還缺什麼，還沒打分號時也有：
   - `cited` 是引用的 statement 代入 `subst` 後的樣子。還沒有代入內容的變數，在 `text` 中前面加上 `?`，在 `latex` 中是半透明的。找不到引用的 statement 時是 `null`。
   - `checks` 依序是每個 arg 的內容，以及它是否符合對應的 hypothesis：`ok`、`mismatch`（不符合）、`unknown`（沒有這個 arg）、`unproved`（它本身有錯）、`extra`（多出來的）。

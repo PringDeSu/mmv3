@@ -30,11 +30,11 @@ export interface StatementDetail {
   dvars: Sym[][];             // 依原始碼的分組
   hyps: (Term | undefined)[];
   concl: Term | undefined;
-  proof: LineDetail[];        // axiom 和 derive 一定是空的
+  proof: LineDetail[];        // axiom 和沒通過的 derive 一定是空的
 }
 
 export interface LineDetail {
-  range: Range;
+  range: Range;               // 由 macro 產生的行沒有自己的位置，是整個 derive
   name: string | undefined;
   cite: string | undefined;
   args: string[];             // 例如 "!0"、"@1"
@@ -220,7 +220,8 @@ export class Elaborator {
     });
     const toLine = ({ name, cite, args }: DerivedLine): ProofLine =>
       ({ ...whole, name: token(name), cite: token(cite), subst: [], rest: true, args: args.map(token) });
-    const steps = derived && this.#readProof({ ...whole, proof: derived.proof.map(toLine) }, derived.hyps, derived.proof).steps;
+    const reading = derived && this.#readProof({ ...whole, proof: derived.proof.map(toLine) }, derived.hyps, derived.proof);
+    const steps = reading?.steps;
     const pairs = this.#distinctPairs(steps ?? []);
     const complete = derived !== undefined && steps !== undefined && this.#diagnostics.length === before;
     const result = complete ? this.#env.addTheorem(name.text, { hyps: derived.hyps, concl: derived.concl, dvars: pairs }, steps) : undefined;
@@ -232,7 +233,9 @@ export class Elaborator {
     const { hyps, concl } = derived;
     const vars = new Set([...hyps, concl].flatMap((term) => term.vars));
     const dvars = pairs.filter((pair) => pair.every((variable) => vars.has(variable)));
-    return { complete: result?.ok ?? false, detail: { dvars, hyps: [...hyps], concl, proof: [] } };
+    const ok = result?.ok ?? false;
+    // 錯誤標在整個 derive，看不出是哪一行，所以有錯時不提供證明，否則每一行都會顯示同一個錯誤
+    return { complete: ok, detail: { dvars, hyps: [...hyps], concl, proof: ok ? reading!.lines : [] } };
   }
 
   /**
