@@ -4,7 +4,7 @@ import { checkFrom } from '../src/checker.ts'
 import { findDefinition } from '../src/definition.ts'
 
 const files: Record<string, string> = {
-  '/book.mmv3.md': '從 `@t` 開始\n\n```mmv3\ninclude "./base.mmv3", "./nope.mmv3",\n  "./a.mmv3.md";\n```\n',
+  '/book.mmv3.md': '從 `@t` 開始\n\n```mmv3\ninclude "./base.mmv3", "./nope.mmv3",\n  "./a.mmv3.md", "./derived.mmv3";\n```\n',
   '/base.mmv3': 'type wff #0000ff; // wff\nvar wff ph() = "wff";\nwff imp(wff, wff) = "$0 $1";\naxiom ax(ph) { ph } = imp ph ph;\n',
   '/a.mmv3.md': `說明 \`$imp ph (ph)\`，一般的 \`ph\`
 
@@ -17,6 +17,7 @@ const files: Record<string, string> = {
 > \`\`\`
 `,
 }
+files['/derived.mmv3'] = 'derive d = m ax t;\naxiom e() { ph } = ph;\ntheorem f() { ph } = ph: by { qed: d !0; }'
 const check = checkFrom('/book.mmv3.md', (path) => files[path])!
 
 /** 游標在 path 裡 before 後面時，跳到哪裡：檔案:行 宣告裡的名稱。 */
@@ -39,6 +40,14 @@ test('type、symbol、statement 跳到宣告的名稱', () => {
   assert.equal(jump('/a.mmv3.md', '0: ax'), '/base.mmv3:4 ax')              // 名稱的結尾
   assert.equal(jump('/a.mmv3.md', '['), '/base.mmv3:2 ph')
   assert.equal(jump('/a.mmv3.md', 'theorem '), '/a.mmv3.md:4 t')            // 宣告本身
+})
+
+test('derive 的來源，以及跳到 derive', () => {
+  assert.equal(jump('/derived.mmv3', '= m '), '/base.mmv3:4 ax')
+  assert.equal(jump('/derived.mmv3', '= m ax '), '/a.mmv3.md:4 t')
+  assert.equal(jump('/derived.mmv3', 'qed: '), '/derived.mmv3:1 d')
+  assert.equal(jump('/derived.mmv3', 'derive '), '/derived.mmv3:1 d')
+  assert.equal(jump('/derived.mmv3', '= '), undefined)                      // macro 沒有定義
 })
 
 test('說明文字裡的 term 和引用', () => {

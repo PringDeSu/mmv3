@@ -69,6 +69,23 @@ test('指定的起點用不到目前的檔案，或不存在時，自動尋找',
   assert.deepEqual([checks.has('/nope.mmv3'), checks.get('/nope.mmv3')], [true, undefined])
 })
 
+test('從設定檔開始檢查', () => {
+  const files: Record<string, string> = {
+    '/w/book.settings.json': '{ "entry": "./ch/book.mmv3", "macros": { "inference": { "imp": "imp", "mp": "ax-mp" } } }',
+    '/w/ch/book.mmv3': `${base} var wff ps() = "q"; wff imp(wff, wff) = "$0$1"; axiom ax-mp() { ph, imp ph ps } = ps; axiom ax-1() {} = imp ph (imp ps ph); derive a1i = inference ax-1;`,
+  }
+  const read = (path: string) => files[path]
+  const check = checkFrom('/w/book.settings.json', read)!
+  assert.deepEqual([check.result.ok, check.entry, check.settings, [...check.sources.keys()]], [true, '/w/ch/book.mmv3', '/w/book.settings.json', ['/w/book.settings.json', '/w/ch/book.mmv3']])
+  assert.equal(checkFrom('/w/ch/book.mmv3', read)!.settings, undefined)
+
+  // 不知道從哪裡開始時，內容仍然包含設定檔，才能標示它的錯誤
+  const broken = checkFrom('/w/book.settings.json', () => '{')!
+  assert.deepEqual([broken.entry, [...broken.sources]], ['/w/book.settings.json', [['/w/book.settings.json', '{']]])
+  assert.deepEqual(broken.result.diagnostics.map(({ code }) => code), ['SETTINGS_INVALID'])
+  assert.equal(checkFrom('/nope/book.settings.json', read), undefined)
+})
+
 test('同一個檔案的錯誤只顯示一次，打開的檔案用它自己的書', () => {
   // x 單獨檢查時看不到 base；在書裡則沒有問題
   const files = {

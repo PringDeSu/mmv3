@@ -15,7 +15,7 @@ type Kind = 'type' | 'symbol' | 'statement'
 
 // 語法樹裡的哪些 node 是名稱，見核心的 mmv3.grammar
 const USES: Record<string, Kind> = { Type: 'type', Parameter: 'type', Symbol: 'symbol', Var: 'symbol', Cite: 'statement' }
-const DECLARATIONS: Record<string, Kind> = { TypeDef: 'type', SymbolDef: 'symbol', AxiomDef: 'statement', TheoremDef: 'statement' }
+const DECLARATIONS: Record<string, Kind> = { TypeDef: 'type', SymbolDef: 'symbol', AxiomDef: 'statement', TheoremDef: 'statement', DeriveDef: 'statement' }
 
 /** 游標在名稱的結尾時也算。還不能使用的名稱，例如宣告在後面的，仍然可以跳過去。 */
 export function findDefinition(check: Check, path: string, offset: number): Definition | undefined {
@@ -46,10 +46,22 @@ function definitionOf(check: Check, path: string, source: string, node: Node): D
 }
 
 /** 名稱重複時，選通過的那一個，和檢查時相同。 */
-function findDeclaration({ result }: Check, kind: Kind, name: string): Declaration | undefined {
-  const found = result.declarations.filter((declaration) => declaration.name === name && kindOf(declaration) === kind)
-  return found.find(({ ok }) => ok) ?? found[0]
+export function findDeclaration({ result }: Check, kind: Kind, name: string): Declaration | undefined {
+  let index = indexes.get(result)
+  if (!index) {
+    index = new Map()
+    for (const declaration of result.declarations) {
+      const key = `${kindOf(declaration)} ${declaration.name}`
+      const known = index.get(key)
+      if (!known || (!known.ok && declaration.ok)) index.set(key, declaration)
+    }
+    indexes.set(result, index)
+  }
+  return index.get(`${kind} ${name}`)
 }
+
+// 每個結果只整理一次，因為每張 derive 的卡片都要尋找它的來源
+const indexes = new WeakMap<Check['result'], Map<string, Declaration>>()
 
 function kindOf({ kind }: Declaration): Kind {
   return kind === 'axiom' || kind === 'theorem' ? 'statement' : kind

@@ -1,8 +1,11 @@
-import { codeBlocks, fileLinks, toJson, type Diagnostic, type FileLink, type JsonDeclaration, type JsonLine, type JsonStatement, type JsonTerm, type Range } from 'mmv3'
+import { codeBlocks, fileLinks, toJson, type Diagnostic, type FileLink, type JsonDeclaration, type JsonLine, type JsonStatement, type Range } from 'mmv3'
 import { lineLocator, visibleRange, type Check } from './checker.ts'
+import { statementId, toCite } from './cite.ts'
+import { findDeclaration } from './definition.ts'
 import { html, type Html } from './html.ts'
 import { messages, type Language, type Messages } from './messages.ts'
-import { PROVABLE, tex } from './tex.ts'
+import { outcome, toDistinct, toSentence, toTerm } from './term.ts'
+import { tex } from './tex.ts'
 
 // 把 mmv3 區塊變成卡片，每個宣告一張。只產生 HTML，展開和收合用 <details>，不需要 script
 
@@ -84,7 +87,7 @@ function group(declarations: JsonDeclaration[]): (JsonDeclaration | JsonDeclarat
   const result: (JsonDeclaration | JsonDeclaration[])[] = []
   for (const declaration of declarations) {
     const last = result.at(-1)
-    if (declaration.statement) result.push(declaration)
+    if (declaration.kind === 'axiom' || declaration.kind === 'theorem') result.push(declaration)
     else if (Array.isArray(last)) last.push(declaration)
     else result.push([declaration])
   }
@@ -120,36 +123,38 @@ function toSimple(context: Context, { kind, name, ok, range, type, symbol }: Jso
   }</span><span>${outcome(ok, context.say)}</span>${errors}</div>`
 }
 
-function toStatement(context: Context, { kind, name, ok, range, statement }: JsonDeclaration, errors: Html[] = []): Html {
+function toStatement(context: Context, { kind, name, ok, range, statement, derived }: JsonDeclaration, errors: Html[] = []): Html {
   const { say } = context
-  const { dvars, hyps, concl, proof } = statement!
-  const distinct = toDistinct(dvars, say)
-  const names = new Set<string>()
+  const distinct = statement && toDistinct(statement.dvars, say)
   const id = name === undefined ? undefined : uniqueId(context, statementId(name))
-  return html`<div class="mmv3-card"><div${id !== undefined && html` id="${id}"`} class="code-line" data-line="${context.lineOf(range.from)}"><span class="mmv3-kind">${kind}</span> <span class="mmv3-name">${name ?? say.noName}</span> ${outcome(ok, say)}</div>${
+  return html`<div class="mmv3-card"><div${id !== undefined && html` id="${id}"`} class="code-line" data-line="${context.lineOf(range.from)}"><span class="mmv3-kind">${kind}</span> <span class="mmv3-name">${name ?? say.noName}</span> ${outcome(ok, say)}${derived && html` ${toOrigin(context, derived)}`}</div>${
     distinct && html`<div>${distinct}</div>`
-  }<div class="mmv3-rows">${
+  }${statement && toRows(context, name, range, statement)}${errors}</div>`
+}
+
+/** 由哪個 macro 和哪些定理產生。 */
+function toOrigin({ check, path, say }: Context, { macro, sources }: NonNullable<JsonDeclaration['derived']>): Html {
+  return html`<span class="mmv3-note">${say.derived(html`<code>${macro}</code>`, sources.map((source) => {
+    const found = findDeclaration(check, 'statement', source)
+    return found ? toCite(check, path, found, say) : html`<code>${source}</code>`
+  }))}</span>`
+}
+
+/** 每個 hypothesis、結論和每一行證明。沒通過的 derive 可能沒有這些。 */
+function toRows(context: Context, name: string | undefined, theorem: Range, statement: JsonStatement): Html {
+  const { say } = context
+  const { hyps, concl, proof } = statement
+  const names = new Set<string>()
+  return html`<div class="mmv3-rows">${
     hyps.map((hyp, i) => html`<div class="mmv3-row"><span>!${i}</span><span></span><span>${toSentence(hyp, say)}</span></div>`)
   }<div class="mmv3-row mmv3-conclusion"><span title="${say.conclusion}">⇒</span><span></span><span>${toSentence(concl, say)}</span></div>${
     proof.map((line) => {
       // 有 id 時，在前面插入一行，展開的仍然是原本那一行。名稱重複時不能用
       const isNew = name !== undefined && line.name !== null && !names.has(line.name)
       if (line.name !== null) names.add(line.name)
-      return toLine(context, line, statement!, range, isNew ? uniqueId(context, `${statementId(name)}:${line.name}`) : undefined)
+      return toLine(context, line, statement, theorem, isNew ? uniqueId(context, `${statementId(name)}:${line.name}`) : undefined)
     })
-  }</div>${errors}</div>`
-}
-
-/** 連結用的 id。名稱裡可以有 "-" 但沒有 ":"，所以不會和某一行證明的 id 相同。 */
-export function statementId(name: string): string {
-  return `mmv3-${name}`
-}
-
-/** 沒有條件時是 undefined。 */
-export function toDistinct(dvars: JsonStatement['dvars'], say: Messages): Html | undefined {
-  const groups = dvars.filter((group) => group.length !== 0)
-  if (groups.length === 0) return undefined
-  return html`<span class="mmv3-note">${say.distinct}</span>${groups.map((group, i) => html`${i !== 0 && say.distinctSeparator}${group.map((variable, j) => html`${j !== 0 && ', '}${toTerm(variable)}`)}`)}`
+  }</div>`
 }
 
 function uniqueId({ ids }: Context, id: string): string | undefined {
@@ -207,21 +212,6 @@ function citableNames({ check: { result }, path }: Context, theorem: Range, pref
     .filter(({ file, ok, statement, name }) => ok && statement && name?.toLowerCase().startsWith(start) && visible?.has(file))
     .map(({ name }) => name!)
     .sort(new Intl.Collator('en', { numeric: true }).compare)
-}
-
-/** 變數和代入的內容。 */
-export function toTerm({ text, latex }: JsonTerm): Html {
-  return html`<span class="mmv3-tex" role="math" aria-label="${text}" title="${text}">${tex(latex)}</span>`
-}
-
-/** hypothesis、結論和證明的結果，前面有 ⊢。 */
-export function toSentence(term: JsonTerm | null, say: Messages): Html {
-  if (!term) return html`<span class="mmv3-error" title="${say.incomplete}">?</span>`
-  return toTerm({ text: term.text, latex: PROVABLE + term.latex })
-}
-
-export function outcome(ok: boolean, say: Messages): Html {
-  return ok ? html`<span class="mmv3-ok" title="${say.passed}">✓</span>` : html`<span class="mmv3-error" title="${say.failed}">✗</span>`
 }
 
 export function isInside(inner: Range, outer: Range): boolean {

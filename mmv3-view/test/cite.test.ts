@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { posix } from 'node:path'
 import { test } from 'node:test'
-import { relativePath } from '../src/inline.ts'
+import { relativePath } from '../src/cite.ts'
 
 test('相對路徑和 Node 的結果相同', () => {
   const names = ['a', 'b', 'a.mmv3.md']

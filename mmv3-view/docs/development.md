@@ -9,6 +9,7 @@
 | `checker.ts` | 尋找起點（`Books`、`checkOpen`），每個檔案的錯誤（`diagnosticsByFile`），每個宣告是否通過（`outcomes`） |
 | `page.ts` | `toPage`：預覽一個檔案需要的所有內容 |
 | `card.ts`、`inline.ts` | 區塊的卡片（每個宣告一張），說明文字裡的 term 和引用 |
+| `cite.ts`、`term.ts` | 連到定理的連結和它的敘述，公式。卡片和說明文字共用 |
 | `markdown.ts` | `useMmv3`：讓 markdown-it 顯示上面的內容 |
 | `definition.ts` | `findDefinition`：跳到定義 |
 | `messages.ts` | 卡片裡的文字，有中文和英文 |
@@ -46,6 +47,7 @@
 - `toCards` 回傳每個 `mmv3` 區塊的 HTML。區塊裡的 include 和 import 合成一張，之後每個宣告一張，最後是不屬於任何宣告的錯誤。連續的 type 和 symbol 排在一起，欄位才能對齊。
 - 同一個錯誤只顯示一次：屬於某一行證明的顯示在那一行，屬於宣告的顯示在那張卡片。`EXPLAINED` 裡的代號已經用公式說明，不列出訊息。
 - 定理和每一行證明有固定的 id，所以前面插入新的一行時，展開的仍然是原本那一行。id 和 `data-line` 是對外的 API，格式見 [README](../README.md#卡片的-id-和屬性)。
+- `derive` 的卡片註明由哪個 macro 和定理產生，沒有證明的行。沒通過時可能連敘述都沒有，只顯示名稱和錯誤。
 - `isSamePage` 用來判斷其他檔案的修改有沒有影響到這個預覽。
 
 滑鼠移到引用上顯示敘述，以及展開 substitution 的樣式，需要 Chrome 和 Edge 131、Firefox 147、Safari 26 以上。

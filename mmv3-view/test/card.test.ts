@@ -95,6 +95,38 @@ test('每個宣告一張卡片，錯誤在它所屬的宣告裡', () => {
   assert.deepEqual(names('axiom a() {} = ph;\n)'), ['axiom a', '第 11'])
 })
 
+const settings = '{ "entry": "./a.mmv3.md", "macros": { "inference": { "imp": "imp", "mp": "ax-mp" } } }'
+/** 從設定檔開始檢查，回傳 source 的卡片。 */
+const derived = (source: string) => {
+  const files = { '/a.mmv3.md': `${block(base)}\n${block(source)}`, '/book.settings.json': settings }
+  return cards(files, '/a.mmv3.md', '/book.settings.json')[1]!.html
+}
+
+test('derive 的卡片註明由什麼產生，沒有證明的行', () => {
+  const html = derived('derive a1i = inference ax-1;')
+  assert.equal(text(html), [
+    'theorem a1i ✓ 由 inference 從 ax-1 axiom ax-1 ✓ ⇒ {imp ph (imp ps ph)} 產生',
+    '!0 {ph}', '⇒ {imp ps ph}',
+  ].join('\n'))
+  assert.match(html, /<div id="mmv3-a1i" class="code-line" data-line="9">/)
+  assert.match(html, /<a href="#mmv3-ax-1"/)
+})
+
+test('沒通過的 derive 仍然有名稱和 id，錯誤只出現一次', () => {
+  const failed = (source: string) => {
+    const html = derived(source)
+    assert.match(html, / id="mmv3-t"/)
+    assert.equal(html.match(/第 \d+ 行/g)?.length, 1)
+    return text(html).split('\n')
+  }
+  assert.deepEqual(failed('derive t = nope ax-1;').slice(1), ['第 10 行：macro "nope" is not enabled; add it to "macros" in book.settings.json'])
+  assert.deepEqual(failed('derive t = inference ax-mp;').slice(1), ['第 10 行：inference: "ax-mp" must not have hypotheses'])
+  assert.deepEqual(failed('derive t = inference').at(0), 'theorem t ✗ 由 inference 產生')
+  assert.deepEqual(failed('derive t = inference x;'), ['theorem t ✗ 由 inference 從 x 產生', '第 10 行：unknown statement "x"'])
+  // 來源沒有敘述時，由它產生的也沒有
+  assert.match(text(derived('derive s = nope ax-1;\nderive t = inference s;')), /theorem t ✗ 由 inference 從 s ✗ theorem s ✗ 產生/)
+})
+
 test('type 和 symbol 對齊欄位，axiom 顯示敘述', () => {
   const [first] = cards({ '/a.mmv3.md': block(base) })
   assert.equal(first!.html.match(/class="mmv3-simple"/g)?.length, 1)
@@ -183,6 +215,17 @@ test('引用其他檔案的定理，Markdown 連到卡片，其他連到那一�
   assert.match(inlines.get('@late')!, /<a href="late\.mmv3#L2" [^>]*>late<\/a> <span class="mmv3-error"/)
 })
 
+test('引用 derive，沒通過而沒有敘述時也有連結', () => {
+  const files: Record<string, string> = {
+    '/book.settings.json': settings,
+    '/a.mmv3.md': `${block(base)}\n${block('derive good = inference ax-1;\nderive bad = nope ax-1;')}\n\`@good\` \`@bad\``,
+  }
+  const { inlines } = toPage(checkFrom('/book.settings.json', (path) => files[path])!, '/a.mmv3.md')
+  assert.equal(text(inlines.get('@good')!), 'good theorem good ✓ !0 {ph} ⇒ {imp ps ph}')
+  assert.equal(text(inlines.get('@bad')!), 'bad ✗ theorem bad ✗')
+  assert.match(inlines.get('@bad')!, /<a href="#mmv3-bad"/)
+})
+
 test('說明文字裡有錯的 term 和引用顯示原文和原因', () => {
   const html = render(`\`$imp ph\` \`@<b>\` \`@nope\`\n\n${block(base)}`)
   assert.match(html, /<code class="mmv3-error mmv3-wrong" title="&#34;imp&#34; takes 2 argument[^"]*">\$imp ph<\/code>/)
@@ -221,6 +264,7 @@ test('英文的卡片', () => {
   const source = `${block(base)}
 ${block(`import "x"; import "./x.mmv3";
 theorem a() { ph } = ps: by { 0: ax-mp !0 !0 !0; 1: ax-mp !9 @0; 2: ax-m; qed: ax-1[ph: ph, ps: ps]; }
+derive e = m ax-1 a; derive f = m;
 axiom () { ph } = ; axiom d() { dvar ph ps; } = ph;`)}
 ${block('')}
 \`@nope\` \`@ax-1\` \`$ph\``

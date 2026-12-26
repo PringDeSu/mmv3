@@ -1,10 +1,11 @@
-import { checkProject, fileLinks, type CheckResult, type Diagnostic, type Range, type ReadFile } from 'mmv3'
+import { bookEntry, checkBook, checkProject, fileLinks, isBookSettings, type CheckResult, type Diagnostic, type Range, type ReadFile } from 'mmv3'
 
 // 決定從哪個檔案開始檢查，以及要顯示哪些結果。只讀取傳進來的內容，以後太慢時可以移到 worker
 
 export interface Check {
-  entry: string
-  sources: ReadonlyMap<string, string>    // 檢查時讀到的檔案和內容
+  entry: string                           // 從哪個檔案開始。設定檔有錯、不知道從哪裡開始時，是設定檔自己
+  settings?: string                       // 使用的設定檔
+  sources: ReadonlyMap<string, string>    // 檢查時讀到的檔案和內容，包含設定檔
   result: CheckResult
 }
 
@@ -12,16 +13,18 @@ export function isSource(path: string): boolean {
   return /\.mmv3(\.md)?$/.test(path)
 }
 
-/** entry 不存在時回傳 undefined。 */
-export function checkFrom(entry: string, read: ReadFile): Check | undefined {
+/** start 是章節檔、普通檔或設定檔，不存在時回傳 undefined。 */
+export function checkFrom(start: string, read: ReadFile): Check | undefined {
   const sources = new Map<string, string>()
   const readAndRemember = (path: string) => {
     const source = read(path)
     if (source !== undefined) sources.set(path, source)
     return source
   }
-  if (readAndRemember(entry) === undefined) return undefined
-  return { entry, sources, result: checkProject(entry, readAndRemember) }
+  const source = readAndRemember(start)
+  if (source === undefined) return undefined
+  if (!isBookSettings(start)) return { entry: start, sources, result: checkProject(start, readAndRemember) }
+  return { entry: bookEntry(start, source) ?? start, settings: start, sources, result: checkBook(start, readAndRemember) }
 }
 
 /** 找出每個檔案屬於哪本書，也就是最外層的章節檔。 */

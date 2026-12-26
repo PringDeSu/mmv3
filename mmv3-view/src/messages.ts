@@ -1,3 +1,5 @@
+import { html, type Html } from './html.ts'
+
 // 卡片裡的文字。核心的錯誤訊息只有英文，不在這裡
 
 export type Language = 'en' | 'zh'
@@ -17,6 +19,7 @@ const zh = {
   distinctSeparator: '；',
   conclusion: '結論',
   incomplete: '還沒寫完或有錯',
+  derived: (macro: Html, sources: Html[]) => html`由 ${macro} ${sources.length !== 0 && html`從 ${join(sources, '、')} `}產生`,
   // 以下說明某一行證明還缺什麼，後面常常接著公式或名稱
   expected: '結論應該是',
   actual: (arg: string) => `但 ${arg} 是`,
@@ -45,6 +48,7 @@ const en: Messages = {
   distinctSeparator: '; ',
   conclusion: 'Conclusion',
   incomplete: 'Incomplete or wrong',
+  derived: (macro, sources) => html`made by ${macro}${sources.length !== 0 && html` from ${join(sources, ', ')}`}`,
   expected: 'The conclusion should be',
   actual: (arg) => `but ${arg} is`,
   unknownArg: (arg) => `There is no ${arg}`,
@@ -56,3 +60,7 @@ const en: Messages = {
 }
 
 export const messages: Record<Language, Messages> = { en, zh }
+
+function join(items: Html[], separator: string): Html {
+  return html`${items.map((item, i) => html`${i !== 0 && separator}${item}`)}`
+}
