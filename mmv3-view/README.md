@@ -40,4 +40,4 @@ const html = md.render(check.sources.get(path)!, { page: toPage(check, path) })
 
 - 定理是 `mmv3-<名稱>`，證明的某一行是 `mmv3-<定理>:<行名>`，例如 `mmv3-syl:qed`。
 - 引用的連結是 `<相對路徑>#mmv3-<名稱>`。在 `.mmv3` 檔案裡的定理是 `<相對路徑>#L<行號>`，因為 VS Code 不能預覽它。
-- `data-line` 是在原檔的第幾行，從 0 開始。每個宣告、每一行證明，以及 include 和 import 的連結都有。
+- `data-line` 是在原檔的第幾行，從 0 開始。每個宣告、每一行證明，以及 include 和 import 的連結都有。`derive` 產生的證明沒有，由整張卡片代表。

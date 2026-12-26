@@ -1,7 +1,6 @@
 import { codeBlocks, fileLinks, toJson, type Diagnostic, type FileLink, type JsonDeclaration, type JsonLine, type JsonStatement, type Range } from 'mmv3'
 import { lineLocator, visibleRange, type Check } from './checker.ts'
-import { statementId, toCite } from './cite.ts'
-import { findDeclaration } from './definition.ts'
+import { statementId } from './cite.ts'
 import { html, type Html } from './html.ts'
 import { messages, type Language, type Messages } from './messages.ts'
 import { outcome, toDistinct, toSentence, toTerm } from './term.ts'
@@ -124,24 +123,18 @@ function toSimple(context: Context, { kind, name, ok, range, type, symbol }: Jso
 }
 
 function toStatement(context: Context, { kind, name, ok, range, statement, derived }: JsonDeclaration, errors: Html[] = []): Html {
-  const { say } = context
+  const { say, lineOf } = context
   const distinct = statement && toDistinct(statement.dvars, say)
   const id = name === undefined ? undefined : uniqueId(context, statementId(name))
-  return html`<div class="mmv3-card"><div${id !== undefined && html` id="${id}"`} class="code-line" data-line="${context.lineOf(range.from)}"><span class="mmv3-kind">${kind}</span> <span class="mmv3-name">${name ?? say.noName}</span> ${outcome(ok, say)}${derived && html` ${toOrigin(context, derived)}`}</div>${
+  const line = html` data-line="${lineOf(range.from)}"`
+  // 由 macro 產生的行沒有自己的位置，由整張卡片代表，否則游標在 derive 時會標出最後一行，而不是名稱
+  return html`<div class="mmv3-card"${derived && line}><div${id !== undefined && html` id="${id}"`} class="code-line"${line}><span class="mmv3-kind">${kind}</span> <span class="mmv3-name">${name ?? say.noName}</span> ${outcome(ok, say)}</div>${
     distinct && html`<div>${distinct}</div>`
-  }${statement && toRows(context, name, range, statement)}${errors}</div>`
+  }${statement && toRows(context, name, range, statement, !derived)}${errors}</div>`
 }
 
-/** 由哪個 macro 和哪些定理產生。 */
-function toOrigin({ check, path, say }: Context, { macro, sources }: NonNullable<JsonDeclaration['derived']>): Html {
-  return html`<span class="mmv3-note">${say.derived(html`<code>${macro}</code>`, sources.map((source) => {
-    const found = findDeclaration(check, 'statement', source)
-    return found ? toCite(check, path, found, say) : html`<code>${source}</code>`
-  }))}</span>`
-}
-
-/** 每個 hypothesis、結論和每一行證明。沒通過的 derive 可能沒有這些。 */
-function toRows(context: Context, name: string | undefined, theorem: Range, statement: JsonStatement): Html {
+/** 每個 hypothesis、結論和每一行證明。沒通過的 derive 可能沒有這些。hasLines 代表每一行證明在原始碼裡有位置。 */
+function toRows(context: Context, name: string | undefined, theorem: Range, statement: JsonStatement, hasLines: boolean): Html {
   const { say } = context
   const { hyps, concl, proof } = statement
   const names = new Set<string>()
@@ -152,7 +145,7 @@ function toRows(context: Context, name: string | undefined, theorem: Range, stat
       // 有 id 時，在前面插入一行，展開的仍然是原本那一行。名稱重複時不能用
       const isNew = name !== undefined && line.name !== null && !names.has(line.name)
       if (line.name !== null) names.add(line.name)
-      return toLine(context, line, statement, theorem, isNew ? uniqueId(context, `${statementId(name)}:${line.name}`) : undefined)
+      return toLine(context, line, statement, theorem, isNew ? uniqueId(context, `${statementId(name)}:${line.name}`) : undefined, hasLines)
     })
   }</div>`
 }
@@ -164,7 +157,7 @@ function uniqueId({ ids }: Context, id: string): string | undefined {
 }
 
 /** 一行證明。有結果時顯示結果，沒有時說明還缺什麼。點一下展開 substitution。 */
-function toLine(context: Context, line: JsonLine, { concl }: JsonStatement, theorem: Range, id: string | undefined): Html {
+function toLine(context: Context, line: JsonLine, { concl }: JsonStatement, theorem: Range, id: string | undefined, hasLine: boolean): Html {
   const { say } = context
   const { name, cite, args, subst, cited, result, range } = line
   const diagnostics = context.diagnostics.filter((diagnostic) => isInside(diagnostic.range, range) && !WHOLE.has(diagnostic.code))
@@ -177,9 +170,10 @@ function toLine(context: Context, line: JsonLine, { concl }: JsonStatement, theo
   }${
     diagnostics.filter(({ code }) => !EXPLAINED.has(code)).map(({ message }) => html`<div class="mmv3-error">${message}</div>`)
   }</span>`
-  const attributes = html`${id !== undefined && html` id="${id}"`} data-line="${context.lineOf(range.from)}"`
-  if (subst.length === 0) return html`<div class="mmv3-row mmv3-line code-line"${attributes}>${cells}</div>`
-  return html`<details class="mmv3-line code-line"${attributes}><summary class="mmv3-row">${cells}</summary><div class="mmv3-subst">${
+  const classes = hasLine ? 'mmv3-line code-line' : 'mmv3-line'
+  const attributes = html`${id !== undefined && html` id="${id}"`}${hasLine && html` data-line="${context.lineOf(range.from)}"`}`
+  if (subst.length === 0) return html`<div class="mmv3-row ${classes}"${attributes}>${cells}</div>`
+  return html`<details class="${classes}"${attributes}><summary class="mmv3-row">${cells}</summary><div class="mmv3-subst">${
     subst.map(({ variable, term }) => html`<span>${toTerm(variable)} := ${toTerm(term)}</span>`)
   }</div></details>`
 }

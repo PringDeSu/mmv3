@@ -102,14 +102,15 @@ const derived = (source: string) => {
   return cards(files, '/a.mmv3.md', '/book.settings.json')[1]!.html
 }
 
-test('derive 的卡片註明由什麼產生，沒有證明的行', () => {
-  const html = derived('derive a1i = inference ax-1;')
-  assert.equal(text(html), [
-    'theorem a1i ✓ 由 inference 從 ax-1 axiom ax-1 ✓ ⇒ {imp ph (imp ps ph)} 產生',
-    '!0 {ph}', '⇒ {imp ps ph}',
-  ].join('\n'))
-  assert.match(html, /<div id="mmv3-a1i" class="code-line" data-line="9">/)
-  assert.match(html, /<a href="#mmv3-ax-1"/)
+test('derive 的卡片和手寫的定理相同，只有位置不同', () => {
+  const made = derived('derive a1i = inference ax-1;')
+  const written = derived('theorem a1i() { ph } = imp ps ph: by { 0: ax-1[..]; qed: ax-mp !0 @0; }')
+  const withoutLines = (html: string) => html.replace(/ code-line|class="code-line"| data-line="\d+"/g, '')
+  assert.match(made, /id="mmv3-a1i:qed"/)
+  assert.equal(withoutLines(made), withoutLines(written))
+  // 每一行證明都屬於 derive 那一行，但游標在那裡時要標出名稱，所以名稱是最後一個有 data-line 的
+  assert.deepEqual(made.match(/<div[^>]* data-line="\d+">/g), ['<div class="mmv3-card" data-line="9">', '<div id="mmv3-a1i" class="code-line" data-line="9">'])
+  assert.equal(made.match(/data-line/g)?.length, 2)
 })
 
 test('沒通過的 derive 仍然有名稱和 id，錯誤只出現一次', () => {
@@ -121,10 +122,10 @@ test('沒通過的 derive 仍然有名稱和 id，錯誤只出現一次', () => 
   }
   assert.deepEqual(failed('derive t = nope ax-1;').slice(1), ['第 10 行：macro "nope" is not enabled; add it to "macros" in book.settings.json'])
   assert.deepEqual(failed('derive t = inference ax-mp;').slice(1), ['第 10 行：inference: "ax-mp" must not have hypotheses'])
-  assert.deepEqual(failed('derive t = inference').at(0), 'theorem t ✗ 由 inference 產生')
-  assert.deepEqual(failed('derive t = inference x;'), ['theorem t ✗ 由 inference 從 x 產生', '第 10 行：unknown statement "x"'])
+  assert.deepEqual(failed('derive t = inference').at(0), 'theorem t ✗')
+  assert.deepEqual(failed('derive t = inference x;'), ['theorem t ✗', '第 10 行：unknown statement "x"'])
   // 來源沒有敘述時，由它產生的也沒有
-  assert.match(text(derived('derive s = nope ax-1;\nderive t = inference s;')), /theorem t ✗ 由 inference 從 s ✗ theorem s ✗ 產生/)
+  assert.deepEqual(text(derived('derive s = nope ax-1;\nderive t = inference s;')).split('\n').filter((line) => line.startsWith('theorem')), ['theorem s ✗', 'theorem t ✗'])
 })
 
 test('type 和 symbol 對齊欄位，axiom 顯示敘述', () => {
