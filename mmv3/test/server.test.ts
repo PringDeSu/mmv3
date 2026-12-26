@@ -43,6 +43,16 @@ test("多個檔案一起送出", async () => {
   assert.equal((await response.json() as { ok: boolean }).ok, true);
 });
 
+test("entry 可以是設定檔，也只從 files 裡找", async () => {
+  const verify = async (files: object) => {
+    const response = await post(JSON.stringify({ entry: "a/book.settings.json", files }));
+    return [response.status, ((await response.json()) as { diagnostics?: { file: string; code: string }[] }).diagnostics?.map(({ file, code }) => [file, code])];
+  };
+  assert.deepEqual(await verify({ "a/book.settings.json": '{ "entry": "./b.mmv3" }', "a/b.mmv3": "" }), [200, []]);
+  assert.deepEqual(await verify({ "a/book.settings.json": '{ "entry": "../test/fixtures/valid/prop.mmv3" }' }), [200, [["a/book.settings.json", "FILE_NOT_FOUND"]]]);
+  assert.deepEqual(await verify({ "a/b.mmv3": "" }), [400, undefined]);
+});
+
 test("import 不會讀到 server 硬碟上的檔案", async () => {
   const files = { "test/main.mmv3": 'import "./fixtures/valid/prop.mmv3", "../../../../../../../../etc/passwd";' };
   const { diagnostics } = await (await post(JSON.stringify({ entry: "test/main.mmv3", files }))).json() as { diagnostics: { code: string }[] };

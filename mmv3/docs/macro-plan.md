@@ -1,6 +1,6 @@
 # Macro 實作計劃
 
-狀態：設計完成，尚未實作。完成後，使用方式寫成 `docs/macro.md`，這份文件只留給開發時參考。
+狀態：這個 repo 的部分（第 1 到 4 步）已經完成，使用方式見 [macro.md](macro.md)。這份文件只留給開發時參考。
 
 其他 repo 的部分見 [mmv3-view](../../mmv3-view/docs/macro-plan.md)、[mmv3-vscode](../../mmv3-vscode/docs/macro-plan.md)、[mmv3-web](../../mmv3-web/docs/macro-plan.md)。
 
@@ -211,7 +211,7 @@ builtinMacros: readonly Macro[]                           // macros 省略時的
 
 - 產生的內容有錯（例如還沒有 `syl`）時沿用現有的代號，標在整個 `derive`，訊息開頭加上 macro 的名稱。
 - 設定檔的錯誤標在開頭，因為 `JSON.parse` 不提供可靠的位置。
-- 個別 macro 的設定有錯時，仍然檢查整本書。`entry` 或 JSON 有錯時只回報設定檔的錯誤。
+- 不知道書從哪裡開始時（JSON 或 `entry` 有錯），只回報設定檔的錯誤。其他地方有錯時，例如個別 macro 的設定或不認得的欄位，仍然檢查整本書。
 
 ## 實作步驟
 

@@ -1,7 +1,8 @@
 import { createServer, type IncomingMessage, type Server } from "node:http";
-import { check, checkProject, type CheckResult } from "./check.ts";
+import { check, checkBook, checkProject, type CheckResult } from "./check.ts";
 import { toJson } from "./json.ts";
 import { normalizePath } from "./path.ts";
+import { isBookSettings } from "./settings.ts";
 
 export const MAX_BODY = 1024 * 1024;
 
@@ -15,6 +16,8 @@ interface Reply {
  * POST /verify  →  200 JsonResult
  *   { "source": "..." }                                 單一檔案
  *   { "entry": "a.mmv3", "files": { "a.mmv3": "..." } }   多個檔案，只會從 files 裡找，不會讀硬碟
+ *
+ * entry 也可以是 book.settings.json，只能使用內建的 macro。
  *
  * 證明有錯也是 200，看 body 的 ok；4xx 只代表請求本身有問題。
  * 驗證在 main thread 執行，沒有時間與記憶體上限，因此只適合給本機使用。
@@ -77,7 +80,7 @@ function verify(request: unknown): CheckResult | undefined {
   const sources: Map<string, unknown> = new Map(Object.entries(files));
   if (!sources.has(normalizePath(entry))) return undefined;
   if (![...sources.values()].every((source) => typeof source === "string")) return undefined;
-  return checkProject(entry, (path) => sources.get(path) as string | undefined);
+  return (isBookSettings(entry) ? checkBook : checkProject)(entry, (path) => sources.get(path) as string | undefined);
 }
 
 if (import.meta.main) {

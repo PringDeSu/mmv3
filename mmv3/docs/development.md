@@ -34,8 +34,11 @@ mmv3  ←  mmv3-view  ←  mmv3-vscode
 | `syntax/parse.ts` | 把語法樹轉成宣告（`Decl`），記下語法錯誤 |
 | `markdown.ts` | 找出 `.mmv3.md` 裡的區塊、term 和引用 |
 | `path.ts` | 處理 `include` 和 `import` 的路徑 |
-| `check.ts` | `checkProject`：展開章節、依 `import` 排序、決定每個檔案看得到什麼 |
+| `check.ts` | `checkProject` 和 `checkBook`：展開章節、依 `import` 排序、決定每個檔案看得到什麼 |
+| `settings.ts` | 讀取 `book.settings.json` |
 | `elaborate.ts`、`sentence.ts` | 把宣告轉成 kernel 的物件：尋找名稱、組成 term、補上 substitution、產生錯誤訊息 |
+| `macro.ts` | Macro 的介面，執行 macro 並接住它的錯誤 |
+| `macros/` | 內建的 macro，只能使用介面提供的東西 |
 | `latex.ts`、`json.ts` | 顯示用的輸出 |
 | `index.ts` | 對外的 API |
 | `cli.ts`、`server.ts` | 命令列和本機的 server。只有它們可以使用 Node 的 API |
@@ -49,6 +52,7 @@ mmv3  ←  mmv3-view  ←  mmv3-vscode
 5. **深度由使用者決定的地方不用遞迴**，例如括號、term 和 import，否則會 stack overflow。顯示 term 的程式有 symbol 數量的上限，所以可以遞迴。
 6. **Term 不能直接展開。** 相同的子樹共用同一個物件，展開後可能指數成長。
 7. **錯誤代號是對外的 API**，下游會用它判斷。訊息可以隨時修改。
+8. **檢查別人的書不會執行別人的程式。** Macro 由呼叫核心的程式傳入，檔案只能用名稱選用。
 
 Node 直接執行 `.ts`，所以 import 要寫副檔名，也不能使用 `enum` 之類需要轉換的語法。
 

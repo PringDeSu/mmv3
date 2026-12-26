@@ -7,14 +7,17 @@
 ## 檢查
 
 ```ts
-import { check, checkProject, toJson } from "mmv3";
+import { check, checkBook, checkProject, toJson } from "mmv3";
 
 const result = check(source);                                   // 單一檔案，視為 main.mmv3，不能使用其他檔案
 const book = checkProject("book.mmv3", (path) => files[path]);  // 多個檔案，由你提供讀檔方式
+const same = checkBook("book.settings.json", (path) => files[path]);  // 從設定檔開始，可以使用 macro
 const data = toJson(result);                                    // 可以傳給 UI 或存成 JSON
 ```
 
 - `entry` 可以是普通檔或章節檔。讀不到 `entry` 時會 throw，其他問題都放在 `diagnostics`。
+- `checkBook` 的第一個參數是[設定檔](macro.md#設定檔)，讀不到時會 throw。其他問題都放在 `diagnostics`，包括讀不到設定檔裡的 `entry`。用第三個參數 `{ macros }` 加入[自己的 macro](macro.md#寫自己的-macro)。
+- `checkProject` 不會尋找設定檔，所有的 `derive` 都是錯誤。
 - 定理是否成立只看 `ok`。證明的某一行有 `result`，只代表那一行算得出結果。
 - 結果裡的 `Term` 可能非常大，不要直接 `JSON.stringify`，請用 `toJson`。
 - 所有位置都是 UTF-16 offset，和 JavaScript 的字串 index 相同。
@@ -52,6 +55,8 @@ const data = toJson(result);                                    // 可以傳給 
 | `codeBlocks(path, source)` | 要檢查的區塊。`range` 包含前後的 ` ``` `，`content` 是原始碼的位置 |
 | `fileLinks(path, source)` | 直接 include 和 import 的檔案，以及它們的位置 |
 | `resolvePath`、`normalizePath` | 處理路徑，規則和 `include` 相同 |
+| `isBookSettings(path)` | 是不是設定檔，由檔名決定 |
+| `bookEntry(path, source)` | 設定檔裡的 `entry`，正規化後的路徑。不知道書從哪裡開始時是 `undefined` |
 
 - 引用和清單裡的區塊，`content` 的每一行各一段，不含前面的 `>` 或縮排。
 - `inlines` 的 `text` 是排版後的內容。相同的 `text` 結果一定相同，所以排版時不需要位置就能找到對應的結果。
@@ -89,6 +94,7 @@ const data = toJson(result);                                    // 可以傳給 
 - 依 `kind` 會有 `type`（`{ color }`）、`symbol`（`{ type, params, isVar, latex }`）或 `statement`。
 - 看不懂或有錯的部分是 `null`。
 - `proof` 是每一行引用的 statement、完整的 substitution（包含自動補上的）和得到的結果。
+- 用 `derive` 產生的定理，`kind` 也是 `theorem`，另外有 `derived`（`{ macro, sources }`）。它的 `proof` 是空的，因為那些行在原始碼裡沒有位置。沒有通過時可能沒有 `statement`。
 - `result` 是 `null` 的行會說明還缺什麼，還沒打分號時也有：
   - `cited` 是引用的 statement 代入 `subst` 後的樣子。還沒有代入內容的變數，在 `text` 中前面加上 `?`，在 `latex` 中是半透明的。找不到引用的 statement 時是 `null`。
   - `checks` 依序是每個 arg 的內容，以及它是否符合對應的 hypothesis：`ok`、`mismatch`（不符合）、`unknown`（沒有這個 arg）、`unproved`（它本身有錯）、`extra`（多出來的）。
@@ -108,6 +114,7 @@ curl http://127.0.0.1:3000/verify -d '{ "source": "type wff #0000ff;" }'
 { "entry": "main.mmv3", "files": { "main.mmv3": "...", "lib/base.mmv3": "..." } }
 ```
 
+- `entry` 可以是設定檔 `book.settings.json`，只能使用內建的 macro。
 - 其他檔案只會從 `files` 裡找，不會讀硬碟。`files` 的 key 必須是正規化後的路徑，不能寫成 `./lib/base.mmv3`。
 - 證明有錯也回 200，請看 `ok`。4xx 代表請求本身有問題；body 上限 1 MiB。
 - 驗證沒有時間與記憶體上限，只適合在本機使用，不要對外開放。

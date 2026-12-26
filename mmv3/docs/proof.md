@@ -20,7 +20,7 @@ axiom ax-5(x ph) {} = imp ph (all x ph);           // x 和 ph 必須不同
 ```
 
 - 名稱可以用英文字母、數字、`-`、`_` 和 `.`。Type、symbol、statement（axiom 和 theorem）各自不可重複。
-- `include`、`import`、`type`、`var`、`axiom`、`theorem`、`by` 和 `..` 是保留字，不能當作名稱。
+- `include`、`import`、`type`、`var`、`axiom`、`theorem`、`derive`、`by` 和 `..` 是保留字，不能當作名稱。
 - 等號右邊的字串只影響顯示，見 [display.md](display.md)。
 - 列表的最後可以多一個逗號。
 
@@ -62,9 +62,11 @@ theorem a1i() { ph } = imp ps ph: by {
 
 補上的內容和自己寫的一樣要通過 kernel 檢查，包括 distinct variables。
 
+固定的證明可以不用寫，由 `derive` 產生，見 [macro.md](macro.md)。
+
 ## 錯誤代號
 
-和檔案有關的代號見 [import.md](import.md#錯誤代號)，Markdown 的見 [markdown.md](markdown.md#錯誤代號)。
+和檔案有關的代號見 [import.md](import.md#錯誤代號)，macro 和設定檔的見 [macro.md](macro.md#錯誤代號)，Markdown 的見 [markdown.md](markdown.md#錯誤代號)。
 
 | 代號 | 意思 |
 |---|---|

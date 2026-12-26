@@ -64,6 +64,23 @@ test("Markdown 檔案，行號與欄號是原檔的位置", () => {
   ]);
 });
 
+test("設定檔", () => {
+  const book = "test/fixtures/valid/macro-book";
+  const settings = `./${book}/book.settings.json`;
+  assert.deepEqual(run(settings), { status: 0, stdout: `${settings}: ok (5 theorems from 3 axioms)\n`, stderr: "" });
+  // 不使用設定檔時，derive 都不能使用
+  const { status, stdout } = run(`${book}/book.mmv3.md`);
+  assert.equal(status, 1);
+  assert.match(stdout, /inference\.mmv3\.md:15:14: MACRO_DISABLED: /);
+
+  const broken = "test/fixtures/invalid/settings/book.settings.json";
+  assert.deepEqual(run(broken).stdout.trimEnd().split("\n"), [
+    `${broken}:1:1: FILE_NOT_FOUND: cannot read "test/fixtures/invalid/settings/nope.mmv3"`,
+    `${broken}: failed (1 errors)`,
+  ]);
+  assert.match(run("nope/book.settings.json").stderr, /ENOENT/);
+});
+
 test("用法錯誤與讀不到的檔案", () => {
   assert.equal(run().status, 2);
   const { status, stdout, stderr } = run("nope.mmv3", invalid);
