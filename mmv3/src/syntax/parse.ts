@@ -43,6 +43,13 @@ export interface StatementDecl extends DeclBase {
   proof: ProofLine[];         // axiom 一定是空的
 }
 
+/** 用 macro 產生的定理。 */
+export interface DeriveDecl extends DeclBase {
+  kind: "derive";
+  macro?: Token;
+  sources: Token[];
+}
+
 export interface ProofLine extends Range {
   name?: Token;
   cite?: Token;
@@ -56,7 +63,14 @@ export interface SubstEntry extends Range {
   term?: Sentence;
 }
 
-export type Decl = TypeDecl | SymbolDecl | StatementDecl;
+export type Decl = TypeDecl | SymbolDecl | StatementDecl | DeriveDecl;
+
+/** 名稱的種類，每一種各自不可重複。 */
+export type NameKind = "type" | "symbol" | "statement";
+
+export function nameKind({ kind }: Decl): NameKind {
+  return kind === "derive" ? "statement" : kind;
+}
 
 /** Markdown 說明文字裡的 term 或引用。寫錯時沒有 term 或 cite，錯誤在 errors。 */
 export type InlineNode =
@@ -151,6 +165,8 @@ function parseDecl(source: string, node: SyntaxNode): Decl | undefined {
         concl: optionalSentence(source, node, "Assertion"),
         proof: node.getChildren("ProofLine").map((line) => parseProofLine(source, line)),
       };
+    case "DeriveDef":
+      return { kind: "derive", ...base, macro: token(source, node, "Macro"), sources: tokens(source, node, "Cite") };
   }
   return undefined;
 }

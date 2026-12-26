@@ -117,6 +117,29 @@ test("中括號最後可以寫 ..", () => {
   for (const subst of ["[.., ph: ps]", "[ph: ps ..]", "[.., ..]", "[ph: ..]"]) assert.equal(line(subst)[0], true);
 });
 
+test("derive 可以有任意多個來源", () => {
+  const { decls, errors } = parse("derive a1i = inference ax-1; derive x = user.none; derive y = m a b.c 0;");
+  assert.deepEqual(errors, []);
+  assert.deepEqual(decls.map((decl) => decl.kind === "derive" && [decl.hasError, decl.name?.text, decl.macro?.text, texts(decl.sources)]), [
+    [false, "a1i", "inference", ["ax-1"]], [false, "x", "user.none", []], [false, "y", "m", ["a", "b.c", "0"]],
+  ]);
+});
+
+test("沒寫完的 derive 不影響下一個宣告，沒寫完的證明也不影響 derive", () => {
+  for (const start of ["derive", "derive a", "derive a =", "derive a = m", "derive a = m b", "derive = m b;", "derive a = m !0;"]) {
+    const { decls, errors } = parse(`${start}\naxiom b() {} = ph;`);
+    assert.deepEqual(decls.map(({ kind, hasError }) => [kind, hasError]), [["derive", true], ["statement", false]], start);
+    assert.notEqual(errors.length, 0);
+  }
+  const { decls } = parse("theorem t() {} = ph: by { 0: a[ph:\nderive x = m y;");
+  assert.deepEqual(decls.map(({ kind, hasError }) => [kind, hasError]), [["statement", true], ["derive", false]]);
+});
+
+test("derive 是保留字", () => {
+  assert.notEqual(parse("axiom derive() {} = ph;").errors.length, 0);
+  assert.deepEqual(parse("axiom derive.x() {} = ph;").errors, []);
+});
+
 test("註解可以出現在任何地方，不影響內容", () => {
   const source = `import "./a.mmv3", // 為了 ph
     "./b.mmv3";

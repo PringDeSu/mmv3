@@ -12,7 +12,7 @@ IncludeDef { IncludeKeyword RawString ("," RawString)* ","? ";" }
 
 ImportDef { ImportKeyword RawString ("," RawString)* ","? ";" }
 
-Declaration { TypeDef | SymbolDef | AxiomDef | TheoremDef }
+Declaration { TypeDef | SymbolDef | AxiomDef | TheoremDef | DeriveDef }
 
 TypeDef {
   TypeKeyword
@@ -47,6 +47,16 @@ TheoremDef {
   "{"
   ProofLine*
   "}"
+}
+
+// 用 macro 由已經成立的 statement 產生一個定理，見 docs/macro.md
+DeriveDef {
+  DeriveKeyword
+  Name { identifier }
+  "="
+  Macro { identifier }
+  Cite { identifier }*
+  ";"
 }
 
 statementBody {
@@ -97,6 +107,7 @@ TypeKeyword { @specialize<identifier, "type"> }
 VarKeyword { @specialize<identifier, "var"> }
 TheoremKeyword { @specialize<identifier, "theorem"> }
 AxiomKeyword { @specialize<identifier, "axiom"> }
+DeriveKeyword { @specialize<identifier, "derive"> }
 ByKeyword { @specialize<identifier, "by"> }
 
 @tokens {

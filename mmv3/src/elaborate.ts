@@ -2,7 +2,10 @@ import type { Diagnostic, Report } from "./diagnostic.ts";
 import { Env, type KernelError, type Statement, type Step, type Sym, type Term, type Thm, type Type } from "./kernel/index.ts";
 import { Notation, parseDisplay } from "./latex.ts";
 import { readSentence, show } from "./sentence.ts";
-import type { Decl, ProofLine, Range, Sentence, StatementDecl, SymbolDecl, Token, TypeDecl } from "./syntax/parse.ts";
+import {
+  nameKind, type Decl, type DeriveDecl, type NameKind, type ProofLine, type Range, type Sentence, type StatementDecl, type SymbolDecl, type Token,
+  type TypeDecl,
+} from "./syntax/parse.ts";
 
 export interface Declaration {
   file: string;
@@ -11,7 +14,7 @@ export interface Declaration {
   range: Range;
   nameRange?: Range;          // 名稱的位置，有 name 時才有
   ok: boolean;                // theorem 為 true 時，代表 kernel 已接受它的證明
-  // 依 kind 只會有其中一個。type 和 symbol 有錯、沒進 Env 時也不會有
+  // 依 kind 只會有其中一個。type、symbol 和 derive 有錯、沒進 Env 時可能沒有
   type?: Type;
   symbol?: Sym;
   statement?: StatementDetail;
@@ -54,7 +57,7 @@ export interface ArgCheck {
 export interface Scope {
   isVisible(file: string): boolean;
   /** 名稱最後會宣告在哪個檔案，只影響錯誤訊息。 */
-  declaredIn(kind: Decl["kind"], name: string): string | undefined;
+  declaredIn(kind: NameKind, name: string): string | undefined;
 }
 
 // proof 裡可以被引用的一行。term 是 undefined 代表那一行有錯，錯誤已經回報過。
@@ -107,7 +110,7 @@ export class Elaborator {
   }
 
   #declare(decl: Decl): Declaration {
-    const kind = decl.kind !== "statement" ? decl.kind : decl.isAxiom ? "axiom" : "theorem";
+    const kind = decl.kind === "derive" ? "theorem" : decl.kind !== "statement" ? decl.kind : decl.isAxiom ? "axiom" : "theorem";
     const before = this.#diagnostics.length;
     const reading = decl.kind === "statement" ? this.#readStatement(decl) : undefined;
     let complete = false;
@@ -117,19 +120,20 @@ export class Elaborator {
     } else {
       complete = decl.kind === "type" ? this.#addType(decl)
         : decl.kind === "symbol" ? this.#addSymbol(decl)
+        : decl.kind === "derive" ? this.#addDerived(decl)
         : this.#addStatement(decl, reading!);
     }
     const ok = complete && this.#diagnostics.length === before;
     if (decl.name) {
-      if (complete) this.#origin[decl.kind].set(decl.name.text, this.#file);
-      else this.#broken.add(`${decl.kind} ${decl.name.text}`);
+      if (complete) this.#origin[nameKind(decl)].set(decl.name.text, this.#file);
+      else this.#broken.add(`${nameKind(decl)} ${decl.name.text}`);
     }
     const name = decl.name?.text;
     const declaration: Declaration = { file: this.#file, kind, name, range: { from: decl.from, to: decl.to }, ok };
     if (decl.name) declaration.nameRange = { from: decl.name.from, to: decl.name.to };
     if (reading) declaration.statement = reading.detail;
     else if (complete && kind === "type") declaration.type = this.#env.findType(name!);
-    else if (complete) declaration.symbol = this.#env.findSymbol(name!);
+    else if (complete && kind === "symbol") declaration.symbol = this.#env.findSymbol(name!);
     return declaration;
   }
 
@@ -137,7 +141,7 @@ export class Elaborator {
     this.#diagnostics.push({ file: this.#file, code, message, range: { from, to } });
   };
 
-  // 以下三個 add 回傳是否已加入 Env
+  // 以下的 add 都回傳是否已加入 Env
 
   #addType({ name, color }: TypeDecl): boolean {
     if (!name || !color) return false;
@@ -177,6 +181,11 @@ export class Elaborator {
       this.#reportKernel(error, error.code === "DUPLICATE_NAME" ? name : line ?? name);
     }
     return result.ok;
+  }
+
+  #addDerived({ macro }: DeriveDecl): boolean {
+    if (macro) this.#report("MACRO_DISABLED", macro, `macro "${macro.text}" is not enabled`);
+    return false;
   }
 
   // 即使敘述有錯也繼續看 proof，一次回報所有問題
@@ -351,7 +360,7 @@ export class Elaborator {
   }
 
   // found 必須存在，而且宣告在看得到的檔案裡
-  #visible<T>(kind: Decl["kind"], token: Token, found: T | undefined): T | undefined {
+  #visible<T>(kind: NameKind, token: Token, found: T | undefined): T | undefined {
     const origin = this.#origin[kind].get(token.text);
     if (found !== undefined && origin !== undefined && (origin === this.#file || this.#scope.isVisible(origin))) return found;
     const later = this.#scope.declaredIn(kind, token.text);
@@ -363,7 +372,7 @@ export class Elaborator {
     return undefined;
   }
 
-  #reportKernel(error: KernelError, range: Range, kind: Decl["kind"] = "statement"): void {
+  #reportKernel(error: KernelError, range: Range, kind: NameKind = "statement"): void {
     const origin = error.code === "DUPLICATE_NAME" ? this.#origin[kind].get(error.name) : undefined;
     this.#report(error.code, range, describe(error) + (origin !== undefined && origin !== this.#file ? ` in "${origin}"` : ""));
   }

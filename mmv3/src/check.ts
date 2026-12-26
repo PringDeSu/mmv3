@@ -5,7 +5,7 @@ import type { Term } from "./kernel/index.ts";
 import type { Notation } from "./latex.ts";
 import { readDocument, toParts, type Document } from "./markdown.ts";
 import { normalizePath, resolvePath } from "./path.ts";
-import { parse, toTree, type Program, type Range, type Token } from "./syntax/parse.ts";
+import { nameKind, parse, toTree, type Program, type Range, type Token } from "./syntax/parse.ts";
 
 /** 含有 Term，不能直接 JSON.stringify（共用的子樹展開後可能指數成長），請用 toJson。 */
 export interface CheckResult {
@@ -25,7 +25,7 @@ export type Inline = {
   text: string;               // 排版後的內容，包含開頭的 $ 或 @，連續的空白合併成一個
 } & (
   | { kind: "term"; term: Term | undefined }                      // 有錯時是 undefined
-  | { kind: "cite"; statement: Declaration | undefined }          // 找不到時是 undefined。它本身不一定通過，要看 ok
+  | { kind: "cite"; statement: Declaration | undefined }          // 找不到時是 undefined。它本身不一定通過，要看 ok。沒通過的 derive 可能沒有 statement
 );
 
 /** 讀取正規化後的路徑，讀不到時回傳 undefined。 */
@@ -150,8 +150,9 @@ export function syntaxTree(path: string, source: string): Tree {
 function readInlines(files: readonly File[], elaborator: Elaborator, declarations: readonly Declaration[]): Inline[] {
   const statements: Map<string, Declaration> = new Map();
   for (const declaration of declarations) {
-    const { name, statement, ok } = declaration;
-    if (!statement || name === undefined) continue;
+    const { name, kind, ok } = declaration;
+    // 沒通過的 derive 可能沒有 statement，但仍然找得到
+    if ((kind !== "axiom" && kind !== "theorem") || name === undefined) continue;
     const known = statements.get(name);
     if (!known || (!known.ok && ok)) statements.set(name, declaration);     // 名稱重複時，選通過的那一個
   }
@@ -253,7 +254,7 @@ function indexNames(listed: ReadonlyMap<string, File>): Scope["declaredIn"] {
   let index: Map<string, string> | undefined;       // 真的有錯誤時才建立
   return (kind, name) => {
     index ??= new Map([...listed.values()].flatMap(({ path, program }) =>
-      program.decls.map((decl) => [`${decl.kind} ${decl.name?.text}`, path] as const)));
+      program.decls.map((decl) => [`${nameKind(decl)} ${decl.name?.text}`, path] as const)));
     return index.get(`${kind} ${name}`);
   };
 }
