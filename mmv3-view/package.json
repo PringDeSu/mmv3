@@ -1,11 +1,11 @@
 {
   "name": "mmv3-view",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "module",
   "engines": {
     "node": ">=24.2",
-    "mmv3": "^1.0.0"
+    "mmv3": "^1.1.0"
   },
   "exports": {
     ".": "./src/index.ts",
