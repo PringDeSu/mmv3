@@ -1,10 +1,10 @@
 import type MarkdownIt from 'markdown-it'
-import type { Range } from 'mmv3'
-import { diagnosticsByFile, findDefinition, lineLocator, visibleRange, type Check } from 'mmv3-view'
+import { diagnosticsByFile, findDefinition, visibleRange, type Check } from 'mmv3-view'
 import * as vscode from 'vscode'
+import { expandBook, expandSelected } from './expand.ts'
 import { Gutter } from './gutter.ts'
 import { Preview } from './preview.ts'
-import { Project, toUri } from './project.ts'
+import { Project, rangeLocator, toUri } from './project.ts'
 
 const SELECTOR: vscode.DocumentSelector = [{ scheme: 'file', language: 'mmv3' }, { scheme: 'file', pattern: '**/*.mmv3.md' }]
 
@@ -31,6 +31,8 @@ export function activate(context: vscode.ExtensionContext): { extendMarkdownIt(m
     vscode.languages.registerDefinitionProvider(SELECTOR, {
       provideDefinition: (document, position) => toLinks(project.check(document.uri.path), document.uri.path, document.offsetAt(position)),
     }),
+    vscode.commands.registerCommand('mmv3.expand', () => expandSelected(project)),
+    vscode.commands.registerCommand('mmv3.expandBook', () => expandBook(project)),
   )
   return { extendMarkdownIt: preview.extendMarkdownIt }
 }
@@ -43,14 +45,6 @@ function toLinks(check: Check | undefined, path: string, offset: number): vscode
     originSelectionRange: rangeLocator(check.sources.get(path)!)(found.origin),
     targetUri: toUri(found.path), targetRange: target(found.range), targetSelectionRange: target(found.selection),
   }]
-}
-
-function rangeLocator(source: string): (range: Range) => vscode.Range {
-  const locate = lineLocator(source)
-  return ({ from, to }) => {
-    const [start, end] = [locate(from), locate(to)]
-    return new vscode.Range(start.line, start.character, end.line, end.character)
-  }
 }
 
 function showDiagnostics(collection: vscode.DiagnosticCollection, checks: ReadonlyMap<string, Check>): void {

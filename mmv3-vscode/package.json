@@ -55,6 +55,30 @@
         "path": "./snippets/markdown.json"
       }
     ],
+    "commands": [
+      {
+        "command": "mmv3.expand",
+        "category": "mmv3",
+        "title": "展開 derive"
+      },
+      {
+        "command": "mmv3.expandBook",
+        "category": "mmv3",
+        "title": "展開整本書的 derive"
+      }
+    ],
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "mmv3.expand",
+          "when": "resourceFilename =~ /\\.mmv3(\\.md)?$/"
+        },
+        {
+          "command": "mmv3.expandBook",
+          "when": "resourceFilename =~ /\\.mmv3(\\.md)?$/ || resourceFilename == 'book.settings.json'"
+        }
+      ]
+    },
     "configuration": {
       "title": "mmv3",
       "properties": {

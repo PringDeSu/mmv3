@@ -180,6 +180,59 @@ const tests: Record<string, () => Promise<void>> = {
     assert.deepEqual(await jump('macro/ch2/syl.mmv3', '1: '), ['macro/ch1/inference.mmv3.md:15 a2i'])
   },
 
+  async '展開游標所在或選取的 derive'() {
+    const expand = () => vscode.commands.executeCommand('mmv3.expand')
+    const editor = await open('macro/ch1/inference.mmv3.md')
+    const { document } = editor
+    const source = document.getText()
+    await waitFor([])
+    editor.selection = new vscode.Selection(0, 0, 0, 0)
+    await expand()
+    assert.equal(document.getText(), source)
+
+    const { line } = document.positionAt(source.indexOf('derive a2i'))
+    editor.selection = new vscode.Selection(line, 3, line, 3)
+    await expand()
+    assert.equal(document.getText(), source.replace('derive a2i = inference ax-2;', [
+      'theorem a2i() { imp ph (imp ps ch) } = imp (imp ph ps) (imp ph ch): by {', '  0: ax-2[..];', '  qed: ax-mp !0 @0;', '}',
+    ].join('\n')))
+    await waitFor([])
+    await vscode.commands.executeCommand('undo')
+    assert.equal(document.getText(), source)
+
+    // 只選到上一行的換行，不算選到下一行的 derive
+    editor.selection = new vscode.Selection(line - 1, 0, line, 0)
+    await expand()
+    assert.equal(document.getText(), source)
+
+    // 沒有通過的維持原樣
+    await replace(editor, 'inference ax-2', 'inference ax-mp')
+    const wrong = document.getText()
+    editor.selection = new vscode.Selection(0, 0, document.lineCount, 0)
+    await expand()
+    assert.equal(document.getText(), wrong)
+    await vscode.commands.executeCommand('workbench.action.files.revert')
+    await waitFor([])
+  },
+
+  async '展開整本書，之後不用 macro 也能通過'() {
+    const settings = await open('macro/book.settings.json')
+    await waitFor([])
+    await vscode.commands.executeCommand('mmv3.expandBook')
+    const changed = vscode.workspace.textDocuments.filter(({ isDirty }) => isDirty)
+    assert.deepEqual(changed.map(({ uri }) => vscode.workspace.asRelativePath(uri)).sort(), ['macro/ch1/inference.mmv3.md', 'macro/ch2/syl.mmv3'])
+    for (const document of changed) assert.doesNotMatch(document.getText(), /^derive /m)
+
+    await settings.edit((edit) => edit.replace(new vscode.Range(0, 0, settings.document.lineCount, 0), '{ "entry": "./book.mmv3.md" }'))
+    await open('macro/ch2/syl.mmv3')
+    await waitFor([])
+    for (const path of ['macro/ch1/inference.mmv3.md', 'macro/ch2/syl.mmv3', 'macro/book.settings.json']) {
+      await open(path)
+      await vscode.commands.executeCommand('workbench.action.files.revert')
+    }
+    await waitFor([])
+  },
+
   async '新增區塊的 snippet'() {
     const editor = await open('preface.mmv3.md')
     const end = editor.document.lineAt(editor.document.lineCount - 1).range.end

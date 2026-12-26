@@ -8,7 +8,7 @@
 - 在說明文字裡用 `` `$imp ph ps` `` 寫 term，預覽時會變成公式；用 `` `@syl` `` 引用定理，會變成連結，滑鼠移上去顯示敘述。
 - 按 F12 或 Ctrl+點擊跳到定義：定理、symbol、type、同一個證明的 `!0` 和 `@0`，以及 include 的檔案。說明文字裡的 term 和引用也可以。
 - 自動從設定檔 `book.settings.json` 或最外層的章節檔開始檢查，狀態列會顯示是哪一個。
-- 支援用 `derive` [產生定理](../mmv3/docs/macro.md)，只能使用內建的 macro。
+- 支援用 `derive` [產生定理](../mmv3/docs/macro.md)，也能[展開](#展開-derive)成一般的寫法。只能使用內建的 macro。
 - 在 Markdown 裡輸入 `mmv3`，從建議中選擇，會放入一個新的區塊。沒有出現建議時按 Ctrl+Space。
 
 程式怎麼組成和怎麼修改見[開發文件](docs/development.md)。
@@ -24,6 +24,19 @@ npm install
 npm run package
 code --install-extension mmv3-vscode-1.0.0.vsix
 ```
+
+## 展開 derive
+
+把 `derive` 換成一般的定理，之後就不需要 macro。按 Ctrl+Shift+P，選擇：
+
+| 指令 | 展開哪些 |
+|---|---|
+| mmv3：展開 derive | 游標所在的那一行，或選取範圍裡的 |
+| mmv3：展開整本書的 derive | 目前的檔案所屬的整本書，包括 `import` 和 `include` 的其他檔案 |
+
+- 修改後不會自動存檔，可以復原。
+- 沒有通過的 `derive` 維持原樣，並顯示它們的名稱。
+- 要在網頁版打開時，展開整本書，再刪掉 `book.settings.json` 裡網頁版沒有的 macro。
 
 ## 設定
 

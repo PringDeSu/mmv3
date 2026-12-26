@@ -69,6 +69,10 @@ export async function activate(context: vscode.ExtensionContext) {
 - 對方只需要核心的型別，不需要打包核心，因為建立 term 的工具由核心傳入。
 - 這些程式沒有隔離，權限和一般的 extension 相同，由使用者決定要不要安裝。無窮迴圈會卡住整個 extension host。README 要說明。
 
+## 展開（已經完成）
+
+把 `derive` 換成一般的定理，使用方式見 [README](../README.md#展開-derive)。網頁版的 macro 固定是內建的，所以沒有這個功能。階段 B 之後，展開是把使用第三方 macro 的書交給別人的方式。
+
 ## 之後再說
 
 - 設定檔的 JSON schema（`contributes.jsonValidation`），編輯時有自動完成和提示。

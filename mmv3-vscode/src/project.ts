@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
-import { isBookSettings, normalizePath } from 'mmv3'
-import { Books, checkOpen, isSource, type Check } from 'mmv3-view'
+import { isBookSettings, normalizePath, type Range } from 'mmv3'
+import { Books, checkOpen, isSource, lineLocator, type Check } from 'mmv3-view'
 import * as vscode from 'vscode'
 
 const DELAY = 300             // 停止輸入多久後檢查
@@ -114,6 +114,15 @@ function isInput(uri: vscode.Uri): boolean {
 /** 核心的路徑以 "/" 分隔，和 uri.path 相同。 */
 export function toUri(path: string): vscode.Uri {
   return vscode.Uri.from({ scheme: 'file', path })
+}
+
+/** 把 source 裡的位置換成 VS Code 的。 */
+export function rangeLocator(source: string): (range: Range) => vscode.Range {
+  const locate = lineLocator(source)
+  return ({ from, to }) => {
+    const [start, end] = [locate(from), locate(to)]
+    return new vscode.Range(start.line, start.character, end.line, end.character)
+  }
 }
 
 async function findSources(): Promise<readonly string[]> {

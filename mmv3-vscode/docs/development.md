@@ -15,6 +15,7 @@
 | `src/project.ts` | `Project`：workspace 裡的檔案、設定檔和檢查結果，檔案改變時重新檢查 |
 | `src/preview.ts` | 內建 Markdown 預覽裡的卡片，以及什麼時候要重新整理 |
 | `src/gutter.ts` | 行號前面的 ✓ 和 ✗ |
+| `src/expand.ts` | 展開 `derive` 的指令 |
 | `media/preview.js` | 在預覽裡執行，只負責點了引用之後，捲動到其他檔案的定理 |
 | `syntaxes/` | 上色。`markdown.tmLanguage.json` 處理 Markdown 裡的區塊 |
 | `snippets/`、`language-configuration.json` | 新增區塊的 snippet，括號和註解 |
@@ -50,6 +51,13 @@
 - 內建的 KaTeX 是 0.16 版，我們使用自己的 0.19 和 CSS。它們的 class 名稱不同，同時載入沒有問題。
 
 用行內程式碼寫 term 和引用，而不是新的分隔符號，也是為了配合它：`$[…]$` 會被內建的數學式吃掉，`[[syl]]` 可能變成一般的連結。
+
+## 展開 derive
+
+`src/expand.ts` 決定要換哪些 `derive`，換成什麼由核心的 `expandDerive` 決定。
+
+- 展開整本書時，有些檔案沒有打開。先用 `openTextDocument` 打開它們再檢查一次，檢查的內容才會和要修改的相同。
+- 所有修改放在同一個 `WorkspaceEdit`，所以可以一次復原。不自動存檔，使用者可以先看過。
 
 ## 上色
 
