@@ -46,7 +46,8 @@ export const en = {
   alreadyExists: (path: string) => `"${path}" already exists`,
   fileAndFolder: (path: string) => `"${path}" cannot be both a file and a folder`,
   unreadableZip: 'This ZIP file cannot be read',
-  emptyZip: 'The ZIP has no .mmv3 or .mmv3.md files',
+  emptyZip: 'The ZIP has no .mmv3, .mmv3.md or book.settings.json files',
+  settingsName: 'The settings file must be named book.settings.json. It can only be moved to another folder.',
   notText: (path: string) => `"${path}" is not a UTF-8 text file`,
 
   // 編輯器和預覽
@@ -130,7 +131,8 @@ export const zh: Text = {
   alreadyExists: (path) => `「${path}」已經存在`,
   fileAndFolder: (path) => `「${path}」不能同時是檔案和資料夾`,
   unreadableZip: '無法讀取這個 ZIP 檔',
-  emptyZip: 'ZIP 裡沒有 .mmv3 或 .mmv3.md 檔案',
+  emptyZip: 'ZIP 裡沒有 .mmv3、.mmv3.md 或 book.settings.json 檔案',
+  settingsName: '設定檔的檔名必須是 book.settings.json，只能移動到其他資料夾。',
   notText: (path) => `「${path}」不是 UTF-8 文字檔`,
 
   noFileOpen: '從左邊選擇或新增檔案',

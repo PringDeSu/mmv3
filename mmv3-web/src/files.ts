@@ -1,4 +1,4 @@
-import { normalizePath } from 'mmv3'
+import { isBookSettings, normalizePath } from 'mmv3'
 import { isSource } from 'mmv3-view'
 import { en, type Text } from './i18n.ts'
 
@@ -25,11 +25,24 @@ export function toFolderPath(input: string): string {
   return path
 }
 
-/** 沒有寫 .mmv3 或 .mmv3.md 時，補上 extension。 */
+/** 專案可以有的檔案，其他的會補上副檔名，匯入時則會略過。 */
+export function isProjectFile(path: string): boolean {
+  return isSource(path) || isBookSettings(path)
+}
+
+/** 沒有寫 .mmv3 或 .mmv3.md 時，補上 extension。設定檔不用。 */
 export function toFilePath(input: string, extension = '.mmv3.md'): string {
   if (/(^|\/)\s*$/.test(input)) throw new FileError((text) => text.noFileName)
   const path = toFolderPath(input)
-  return isSource(path) ? path : path + extension
+  return isProjectFile(path) ? path : path + extension
+}
+
+/** 檔案 from 改名時輸入的新路徑。沒有寫副檔名時維持原本的格式。.mmv3 變成 Markdown 的話，內容就不會檢查了。 */
+export function toNewPath(from: string, input: string): string {
+  const path = toFilePath(input, splitExtension(from)[1])
+  // 改名後就不是設定檔了，只能移動到其他資料夾
+  if (isBookSettings(from) && !isBookSettings(path)) throw new FileError((text) => text.settingsName)
+  return path
 }
 
 /** 分成名稱和副檔名（.mmv3 或 .mmv3.md）。 */

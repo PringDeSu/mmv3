@@ -27,6 +27,11 @@ test('.mmv3 檔案只有卡片，每個宣告一張', () => {
   assert.match(html, /id="mmv3-ax"/)
 })
 
+test('設定檔維持原樣，沒有卡片', () => {
+  const path = 'book.settings.json'
+  assert.equal(toHtml(checkFrom(path, () => '{ "<b>": 1 }')!, path, 'zh'), '<pre><code>{ &quot;&lt;b&gt;&quot;: 1 }</code></pre>')
+})
+
 test('不會執行檔案裡的 HTML 和 script', () => {
   const html = render(`<img src=x onerror=alert(1)>\n\n文字 <img src=x onerror=alert(2)>\n\n<script>alert(3)</script>\n\n[a](javascript:alert(4)) <javascript:alert(5)>\n
 $\\href{javascript:alert(6)}{x}$ $\\htmlData{x=1}{x}$ $\\includegraphics{https://a.org/x.png}$
@@ -75,6 +80,7 @@ test('連結指到的檔案和位置', () => {
 
 test('連結的 anchor 在檔案的哪個位置', () => {
   const theorem = 'theorem t() {} = ph: by { x: ax[..]; }'
+  assert.equal(anchorPosition('a.mmv3', 'derive x = m a;', 'mmv3-x'), 7)
   for (const [path, source] of [['a.mmv3', base + theorem], ['a.mmv3.md', `theorem t\n\n- 清單\n\n  ${block(base + theorem).replaceAll('\n', '\n  ')}`]]) {
     const position = (anchor: string) => anchorPosition(path, source, anchor)
     assert.equal(position('mmv3-ph'), source.indexOf('ph()'))

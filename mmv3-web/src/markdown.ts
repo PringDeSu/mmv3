@@ -2,15 +2,16 @@ import katexMath from '@vscode/markdown-it-katex'
 import MarkdownIt from 'markdown-it'
 import { normalizePath, syntaxTree } from 'mmv3'
 // 名稱是 use 開頭時，lint 會以為是 React Hook
-import { toPage, useMmv3 as addMmv3, type Check, type Language, type Page } from 'mmv3-view'
+import { isSource, toPage, useMmv3 as addMmv3, type Check, type Language, type Page } from 'mmv3-view'
 import { isMarkdown } from './files.ts'
 
 // 把一個檔案排版成 HTML。內容可能來自別人的 ZIP，所以不能讓它執行任何程式
 
 const md = createMarkdown()
 
-/** Markdown 是排版後的內容，其他檔案只有卡片。使用檢查時的內容，卡片才會和文字相符。 */
+/** Markdown 是排版後的內容，.mmv3 只有卡片，設定檔維持原樣。使用檢查時的內容，卡片才會和文字相符。 */
 export function toHtml(check: Check, path: string, language: Language): string {
+  if (!isSource(path)) return `<pre><code>${md.utils.escapeHtml(check.sources.get(path) ?? '')}</code></pre>`
   const page = toPage(check, path, language)
   if (isMarkdown(path)) return md.render(check.sources.get(path) ?? '', { page })
   return page.cards.map(({ html }) => html).join('')

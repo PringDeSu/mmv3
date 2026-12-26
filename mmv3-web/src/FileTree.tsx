@@ -1,3 +1,4 @@
+import { isBookSettings } from 'mmv3'
 import { isInside, splitExtension, type Folder } from './files.ts'
 import { useText } from './i18n.ts'
 
@@ -24,8 +25,10 @@ export default function FileTree(props: Props) {
             <FileName name={name} />
           </button>
           {errors.has(path) && <span className="badge text-bg-danger" title={text.errorCount}>{errors.get(path)}</span>}
-          <Action icon="⚑" label={path === start ? text.unsetEntry : text.setEntry} pinned={path === start}
-            onClick={() => onStart(path === start ? undefined : path)} />
+          {!isBookSettings(path) && (
+            <Action icon="⚑" label={path === start ? text.unsetEntry : text.setEntry} pinned={path === start}
+              onClick={() => onStart(path === start ? undefined : path)} />
+          )}
           <Action icon="✎" label={text.rename} onClick={() => onRename(path, false)} />
           <Action icon="×" label={text.remove} onClick={() => onDelete(path, false)} />
         </li>

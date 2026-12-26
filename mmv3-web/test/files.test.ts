@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { zipSync } from 'fflate'
-import { createFile, deleteFiles, FileError, mergeFiles, moveFiles, splitExtension, toFilePath, toFolderPath, toTree, type Files } from '../src/files.ts'
+import { createFile, deleteFiles, FileError, mergeFiles, moveFiles, splitExtension, toFilePath, toFolderPath, toNewPath, toTree, type Files } from '../src/files.ts'
 import { fromZip, toZip } from '../src/zip.ts'
 
 const files: Files = new Map([['book.mmv3', 'b'], ['ch1/a.mmv3', '1'], ['ch1/x/b.mmv3', '2'], ['ch10.mmv3', '3']])
@@ -15,6 +15,14 @@ test('輸入的路徑會正規化並補上副檔名', () => {
   for (const path of ['nat.add.mmv3', 'nat.add.mmv3.md']) assert.equal(toFilePath(path), path)
   assert.equal(toFolderPath('ch1/'), 'ch1')
   for (const input of ['', ' ', 'ch1/', '..', '../a', 'a/../../b', '/a', 'a"b']) rejects(() => toFilePath(input))
+})
+
+test('設定檔不用補上副檔名，只能移動', () => {
+  for (const path of ['book.settings.json', 'ch1/book.settings.json']) assert.equal(toFilePath(path), path)
+  assert.equal(toFilePath('my.settings.json'), 'my.settings.json.mmv3.md')
+  assert.equal(toNewPath('book.settings.json', 'logic/book.settings.json'), 'logic/book.settings.json')
+  for (const input of ['a', 'a.mmv3', 'logic/', 'logic/settings.json']) rejects(() => toNewPath('book.settings.json', input))
+  assert.deepEqual([toNewPath('a.mmv3', 'b'), toNewPath('a.mmv3.md', 'b'), toNewPath('a.mmv3', 'b.mmv3.md')], ['b.mmv3', 'b.mmv3.md', 'b.mmv3.md'])
 })
 
 test('分開名稱和副檔名', () => {
@@ -47,14 +55,16 @@ test('檔案樹依數字排序', () => {
 })
 
 test('匯出再匯入，內容不變', () => {
-  const original: Files = new Map([...files, ['第一章/三段論.mmv3', '// 註解 🎉\n'], ['第一章/前言.mmv3.md', '# 前言\n']])
+  const original: Files = new Map([...files, ['第一章/三段論.mmv3', '// 註解 🎉\n'], ['第一章/前言.mmv3.md', '# 前言\n'], ['第一章/book.settings.json', '{}\n']])
   assert.deepEqual(fromZip(toZip(original)), original)
-  assert.equal(mergeFiles(files, original).size, files.size + 2)
+  assert.equal(mergeFiles(files, original).size, files.size + 3)
+  const settings: Files = new Map([['book.settings.json', '{}']])
+  assert.deepEqual(fromZip(toZip(settings)), settings)
 })
 
 test('匯入時統一換行，略過不是 mmv3 的檔案', () => {
   const zip = zipSync({
-    'a.mmv3': bytes('\uFEFF1\r\n2\r3\n'), 'b.mmv3.md': bytes('# b\r\n'), 'README.md': bytes('x'),
+    'a.mmv3': bytes('\uFEFF1\r\n2\r3\n'), 'b.mmv3.md': bytes('# b\r\n'), 'README.md': bytes('x'), 'package.json': bytes('{}'),
     '__MACOSX/._a.mmv3': new Uint8Array([0xff]), '__MACOSX/._b.mmv3.md': new Uint8Array([0xff]),
   })
   assert.deepEqual([...fromZip(zip)], [['a.mmv3', '1\n2\n3\n'], ['b.mmv3.md', '# b\n']])

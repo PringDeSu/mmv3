@@ -3,6 +3,7 @@ import { indentService, languageDataProp, LanguageSupport, LRLanguage, syntaxTre
 import { styleTags, tags } from '@lezer/highlight'
 import { EditorView, type EditorState, type Extension, type TransactionSpec } from '@uiw/react-codemirror'
 import { parser } from 'mmv3'
+import { isSource } from 'mmv3-view'
 import { isMarkdown } from './files.ts'
 
 // 節點的名稱見 ../mmv3/src/syntax/mmv3.grammar
@@ -10,13 +11,14 @@ const language = LRLanguage.define({
   parser: parser.configure({
     props: [
       styleTags({
-        'IncludeKeyword ImportKeyword TypeKeyword VarKeyword AxiomKeyword TheoremKeyword ByKeyword': tags.keyword,
+        'IncludeKeyword ImportKeyword TypeKeyword VarKeyword AxiomKeyword TheoremKeyword DeriveKeyword ByKeyword': tags.keyword,
         Comment: tags.lineComment,
         RawString: tags.string,
         ColorCode: tags.color,
         'TypeDef/Name Type Parameter': tags.typeName,
-        'SymbolDef/Name AxiomDef/Name TheoremDef/Name': tags.definition(tags.variableName),
+        'SymbolDef/Name AxiomDef/Name TheoremDef/Name DeriveDef/Name': tags.definition(tags.variableName),
         'ProofLine/Name Arg': tags.labelName,
+        Macro: tags.macroName,
       }),
     ],
   }),
@@ -27,7 +29,7 @@ const language = LRLanguage.define({
   },
 })
 
-const DECLARATION = /^\s*(include|import|type|var|axiom|theorem)\b/
+const DECLARATION = /^\s*(include|import|type|var|axiom|theorem|derive)\b/
 
 /** pos 所在的 mmv3 原始碼：.mmv3 是整份檔案，Markdown 是其中一個區塊。在說明文字裡時是 undefined。 */
 function sourceAt(state: EditorState, pos: number) {
@@ -97,7 +99,7 @@ const mmv3Markdown = [
   EditorView.lineWrapping,
 ]
 
-/** 依副檔名決定語言，和核心的規則相同。 */
+/** 依副檔名決定語言，和核心的規則相同。設定檔是一般文字。 */
 export function languageFor(path: string): Extension {
-  return isMarkdown(path) ? mmv3Markdown : mmv3
+  return isMarkdown(path) ? mmv3Markdown : isSource(path) ? mmv3 : []
 }

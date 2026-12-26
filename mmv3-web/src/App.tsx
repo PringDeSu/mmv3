@@ -4,7 +4,7 @@ import { useCheck } from './check.ts'
 import DeclarationList from './DeclarationList.tsx'
 import Editor, { type EditorHandle } from './Editor.tsx'
 import {
-  createFile, deleteFiles, FileError, isInside, isMarkdown, mergeFiles, moveFiles, movePath, splitExtension, toFilePath, toFolderPath, toTree,
+  createFile, deleteFiles, FileError, isInside, isMarkdown, mergeFiles, moveFiles, movePath, toFilePath, toFolderPath, toNewPath, toTree,
 } from './files.ts'
 import FileTree from './FileTree.tsx'
 import { TextContext, useLanguage, useText } from './i18n.ts'
@@ -134,8 +134,7 @@ export default function App() {
     path: from,
     accept: text.apply,
     onAccept: (input) => {
-      // 沒有寫副檔名時維持原本的格式。.mmv3 變成 Markdown 的話，內容就不會檢查了
-      const to = isFolder ? toFolderPath(input) : toFilePath(input, splitExtension(from)[1])
+      const to = isFolder ? toFolderPath(input) : toNewPath(from, input)
       updateProject(({ files, start }) => ({ files: moveFiles(files, from, to), start: start && movePath(start, from, to) }))
       show({ path: movePath(open, from, to) })
     },

@@ -32,6 +32,18 @@ test('Markdown 裡只有 mmv3 區塊會上色，包括清單和引用裡的', ()
   assert.deepEqual(keywords('a.mmv3', 'type wff #000000;'), ['type'])
 })
 
+test('derive 的上色和縮排', () => {
+  assert.deepEqual(keywords('a.mmv3', 'derive a1i = inference ax-1;\naxiom derive.x() {} = ph;'), ['derive', 'axiom'])
+  assert.equal(indentAfter('a.mmv3', 'derive a1i =|'), 2)
+  assert.equal(indentAfter('a.mmv3', 'axiom a() {\n|derive b = m c;'), 0)
+  assert.equal(indentAfter('a.mmv3', 'theorem a() {\nderive b = m c;|'), 0)      // 只從最近的宣告開始算
+})
+
+test('設定檔是一般文字', () => {
+  assert.deepEqual(keywords('book.settings.json', '{ "entry": axiom }'), [])
+  assert.equal(indentAfter('book.settings.json', '{|'), null)
+})
+
 test('mmv3 依括號縮排', () => {
   for (const [path, before, after] of [['a.mmv3', '', ''], ['a.mmv3.md', '說明 (\n\n```mmv3\n', '\n```\n']]) {
     const indent = (text: string) => indentAfter(path, before + text + after)

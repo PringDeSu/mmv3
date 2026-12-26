@@ -118,7 +118,9 @@ export default function Editor({
   )
 }
 
-// 少了東西時 range 的寬度是零，滑鼠停不上去，看不到訊息。改從前一個字開始標，也就是該補上的地方
+// 少了東西時 range 的寬度是零，滑鼠停不上去，看不到訊息。改從前一個字開始標，也就是該補上的地方。
+// 設定檔的錯誤都在開頭，前面沒有字，所以標第一個字
 function visibleRange(content: string, { from, to }: Range): Range {
-  return from === to ? { from: Math.max(content.slice(0, from).search(/\S\s*$/u), 0), to } : { from, to }
+  if (from !== to) return { from, to }
+  return { from: Math.max(content.slice(0, from).search(/\S\s*$/u), 0), to: Math.max(to, Math.min(1, content.length)) }
 }
