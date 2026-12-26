@@ -3,6 +3,7 @@ import type { Diagnostic } from "./diagnostic.ts";
 import { Elaborator, type Declaration, type Scope } from "./elaborate.ts";
 import type { Term } from "./kernel/index.ts";
 import type { Notation } from "./latex.ts";
+import type { MacroTable } from "./macro.ts";
 import { readDocument, toParts, type Document } from "./markdown.ts";
 import { normalizePath, resolvePath } from "./path.ts";
 import { nameKind, parse, toTree, type Program, type Range, type Token } from "./syntax/parse.ts";
@@ -42,6 +43,11 @@ export function check(source: string): CheckResult {
  * 只有讀不到 entry 時會 throw，其餘問題一律放在 diagnostics。
  */
 export function checkProject(entry: string, read: ReadFile): CheckResult {
+  return checkFiles(entry, read, new Map());
+}
+
+/** 和 checkProject 相同，但可以使用 macros。 */
+export function checkFiles(entry: string, read: ReadFile, macros: MacroTable): CheckResult {
   const load = (path: string): File | undefined => {
     const source = read(path);
     return source === undefined ? undefined : new File(path, source);
@@ -52,7 +58,7 @@ export function checkProject(entry: string, read: ReadFile): CheckResult {
   const { chapters, listed } = expand(root, load);
   const files = [...chapters];
   const declarations: Declaration[] = [];
-  const elaborator = new Elaborator();
+  const elaborator = new Elaborator(macros);
   const declaredIn = indexNames(listed);
 
   const dependencies: Map<string, string[]> = new Map();    // 已經開始處理的檔案，和它依賴的檔案

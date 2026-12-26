@@ -1,6 +1,7 @@
 import type { Diagnostic, Report } from "./diagnostic.ts";
 import { Env, type KernelError, type Statement, type Step, type Sym, type Term, type Thm, type Type } from "./kernel/index.ts";
 import { Notation, parseDisplay } from "./latex.ts";
+import { runMacro, type DerivedLine, type MacroTable } from "./macro.ts";
 import { readSentence, show } from "./sentence.ts";
 import {
   nameKind, type Decl, type DeriveDecl, type NameKind, type ProofLine, type Range, type Sentence, type StatementDecl, type SymbolDecl, type Token,
@@ -18,6 +19,7 @@ export interface Declaration {
   type?: Type;
   symbol?: Sym;
   statement?: StatementDetail;
+  derived?: { macro: string; sources: string[] };   // 由 macro 產生的 theorem
 }
 
 /**
@@ -28,7 +30,7 @@ export interface StatementDetail {
   dvars: Sym[][];             // 依原始碼的分組
   hyps: (Term | undefined)[];
   concl: Term | undefined;
-  proof: LineDetail[];        // axiom 一定是空的
+  proof: LineDetail[];        // axiom 和 derive 一定是空的
 }
 
 export interface LineDetail {
@@ -83,11 +85,17 @@ export class Elaborator {
   // 每個名稱宣告在哪個檔案
   readonly #origin = { type: new Map<string, string>(), symbol: new Map<string, string>(), statement: new Map<string, string>() };
   readonly #broken: Set<string> = new Set();    // 宣告有錯、沒進 Env 的名稱，只影響錯誤訊息
+  readonly #macros: MacroTable;
 
   // 目前的檔案
   #file = "";
   #scope: Scope = { isVisible: () => true, declaredIn: () => undefined };
   #diagnostics: Diagnostic[] = [];
+
+  /** macros 是可以使用的 macro。 */
+  constructor(macros: MacroTable = new Map()) {
+    this.#macros = macros;
+  }
 
   /** 處理一個檔案。它依賴的檔案要先處理完。 */
   elaborate(file: string, decls: readonly Decl[], scope: Scope): {
@@ -113,14 +121,16 @@ export class Elaborator {
     const kind = decl.kind === "derive" ? "theorem" : decl.kind !== "statement" ? decl.kind : decl.isAxiom ? "axiom" : "theorem";
     const before = this.#diagnostics.length;
     const reading = decl.kind === "statement" ? this.#readStatement(decl) : undefined;
+    let detail = reading?.detail;
     let complete = false;
     if (decl.hasError) {
       // 可能缺了東西，所以內容只供顯示：不加入 Env，也不回報由此而來的錯誤。語法錯誤本身由 parser 回報
       this.#diagnostics.length = before;
+    } else if (decl.kind === "derive") {
+      ({ complete, detail } = this.#addDerived(decl));
     } else {
       complete = decl.kind === "type" ? this.#addType(decl)
         : decl.kind === "symbol" ? this.#addSymbol(decl)
-        : decl.kind === "derive" ? this.#addDerived(decl)
         : this.#addStatement(decl, reading!);
     }
     const ok = complete && this.#diagnostics.length === before;
@@ -131,7 +141,8 @@ export class Elaborator {
     const name = decl.name?.text;
     const declaration: Declaration = { file: this.#file, kind, name, range: { from: decl.from, to: decl.to }, ok };
     if (decl.name) declaration.nameRange = { from: decl.name.from, to: decl.name.to };
-    if (reading) declaration.statement = reading.detail;
+    if (decl.kind === "derive" && decl.macro) declaration.derived = { macro: decl.macro.text, sources: decl.sources.map(({ text }) => text) };
+    if (detail) declaration.statement = detail;
     else if (complete && kind === "type") declaration.type = this.#env.findType(name!);
     else if (complete && kind === "symbol") declaration.symbol = this.#env.findSymbol(name!);
     return declaration;
@@ -183,9 +194,64 @@ export class Elaborator {
     return result.ok;
   }
 
-  #addDerived({ macro }: DeriveDecl): boolean {
-    if (macro) this.#report("MACRO_DISABLED", macro, `macro "${macro.text}" is not enabled`);
-    return false;
+  // 有敘述時，即使證明有錯也回傳 detail，供顯示用
+  #addDerived({ name, macro, sources, from, to }: DeriveDecl): { complete: boolean; detail: StatementDetail | undefined } {
+    const failed = { complete: false, detail: undefined };
+    if (!name || !macro) return failed;
+    const enabled = this.#macros.get(macro.text);
+    if (!enabled) {
+      this.#report("MACRO_DISABLED", macro, this.#macros.has(macro.text)
+        ? `macro "${macro.text}" cannot be used because its settings have errors`
+        : `macro "${macro.text}" is not enabled; add it to "macros" in book.settings.json`);
+      return failed;
+    }
+    const theorems = sources.map((source) => this.#findStatement(source));
+    if (!theorems.every((theorem) => theorem !== undefined)) return failed;
+
+    // 產生的內容在原始碼裡沒有位置，錯誤都標在整個 derive
+    const before = this.#diagnostics.length;
+    const whole = { from, to };
+    const token = (text: string): Token => ({ ...whole, text });
+    const cited = sources.length === 0 ? macro : { from: sources[0]!.from, to: sources.at(-1)!.to };
+    const derived = runMacro(enabled, theorems, {
+      env: this.#env,
+      findSymbol: (text) => this.#findSymbol(token(text)),
+      report: (code, message) => this.#report(code, code === "MACRO_FAILED" ? cited : whole, message),
+    });
+    const toLine = ({ name, cite, args }: DerivedLine): ProofLine =>
+      ({ ...whole, name: token(name), cite: token(cite), subst: [], rest: true, args: args.map(token) });
+    const steps = derived && this.#readProof({ ...whole, proof: derived.proof.map(toLine) }, derived.hyps, derived.proof).steps;
+    const pairs = this.#distinctPairs(steps ?? []);
+    const complete = derived !== undefined && steps !== undefined && this.#diagnostics.length === before;
+    const result = complete ? this.#env.addTheorem(name.text, { hyps: derived.hyps, concl: derived.concl, dvars: pairs }, steps) : undefined;
+    if (result && !result.ok) this.#reportKernel(result.error, result.error.code === "DUPLICATE_NAME" ? name : whole);
+    for (const diagnostic of this.#diagnostics.slice(before)) {
+      if (diagnostic.code !== "DUPLICATE_NAME") diagnostic.message = `${macro.text}: ${diagnostic.message}`;
+    }
+    if (!derived) return failed;
+    const { hyps, concl } = derived;
+    const vars = new Set([...hyps, concl].flatMap((term) => term.vars));
+    const dvars = pairs.filter((pair) => pair.every((variable) => vars.has(variable)));
+    return { complete: result?.ok ?? false, detail: { dvars, hyps: [...hyps], concl, proof: [] } };
+  }
+
+  /**
+   * 證明的每一行需要哪些變數不同，所以產生的定理要有這些 distinct variables。
+   * 兩邊有同一個變數時怎麼宣告都沒有用，不列出，由 kernel 回報。
+   */
+  #distinctPairs(steps: readonly Step[]): [Sym, Sym][] {
+    const pairs: Map<string, [Sym, Sym]> = new Map();
+    for (const { cite, subst } of steps) {
+      for (const [left, right] of this.#env.findStatement(cite)!.dvars) {
+        for (const a of subst.get(left)!.vars) {
+          for (const b of subst.get(right)!.vars) {
+            const key = a.id < b.id ? `${a.id} ${b.id}` : `${b.id} ${a.id}`;
+            if (a !== b && !pairs.has(key)) pairs.set(key, [a, b]);
+          }
+        }
+      }
+    }
+    return [...pairs.values()];
   }
 
   // 即使敘述有錯也繼續看 proof，一次回報所有問題
@@ -220,13 +286,17 @@ export class Elaborator {
     return { groups, pairs: ok ? pairs : undefined };
   }
 
-  #readProof(decl: StatementDecl, hyps: readonly (Term | undefined)[]): { lines: LineDetail[]; steps: Step[] | undefined } {
+  // given 是每一行已經決定的 substitution，key 是變數的名稱，由 macro 產生時才有
+  #readProof(decl: Pick<StatementDecl, "name" | "proof" | "from" | "to">, hyps: readonly (Term | undefined)[], given?: readonly Pick<DerivedLine, "subst">[]): {
+    lines: LineDetail[];
+    steps: Step[] | undefined;
+  } {
     const facts: Map<string, Fact> = new Map(hyps.map((term, index) => [`!${index}`, { index, term }]));
     const lines: LineDetail[] = [];
     const steps: Step[] = [];
     let ok = true;
     for (const [i, line] of decl.proof.entries()) {
-      const { detail, step } = this.#readLine(line, facts);
+      const { detail, step } = this.#readLine(line, facts, given?.[i]?.subst);
       lines.push(detail);
       if (step) steps.push(step);
       else ok = false;
@@ -249,10 +319,13 @@ export class Elaborator {
   }
 
   // 補上省略的 substitution，並算出這一行的結果供後面的行使用
-  #readLine(line: ProofLine, facts: ReadonlyMap<string, Fact>): { detail: LineDetail; step: Step | undefined } {
+  #readLine(line: ProofLine, facts: ReadonlyMap<string, Fact>, given?: DerivedLine["subst"]): { detail: LineDetail; step: Step | undefined } {
     const { cite } = line;
     const cited = cite && this.#findStatement(cite);
-    const subst: Map<Sym, Term> = new Map();
+    const subst: Map<Sym, Term> = new Map((cited?.vars ?? []).flatMap((variable) => {
+      const term = given?.get(variable.name);
+      return term ? [[variable, term] as const] : [];
+    }));
     const { step, checks } = this.#readStep(line, cited, subst, facts);
     const result = step && cited && this.#env.substitute(cited.concl, subst);
     if (result && !result.ok) this.#reportKernel(result.error, line);
@@ -406,6 +479,8 @@ function describe(error: KernelError): string {
       return `"${error.name}" is already declared`;
     case "VAR_WITH_PARAMS":
       return `variable "${error.name}" cannot have parameters`;
+    case "SUBST_TYPE":        // 只會發生在 macro 決定的 substitution
+      return `"${error.variable.name}" must be ${error.expected.name}, but this is ${error.actual.name}`;
     case "DVAR_VIOLATION": {
       const [a, b] = error.found;
       const reason = a === b ? `both contain "${a.name}"` : `"${a.name}" and "${b.name}" are not declared distinct`;

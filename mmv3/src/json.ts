@@ -14,7 +14,7 @@ export interface JsonResult {
   diagnostics: Diagnostic[];
 }
 
-export interface JsonDeclaration extends Pick<Declaration, "file" | "kind" | "name" | "range" | "nameRange" | "ok"> {
+export interface JsonDeclaration extends Pick<Declaration, "file" | "kind" | "name" | "range" | "nameRange" | "ok" | "derived"> {
   type?: { color: string };
   symbol?: JsonSymbol;
   statement?: JsonStatement;
