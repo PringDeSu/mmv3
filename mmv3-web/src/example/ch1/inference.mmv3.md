@@ -9,11 +9,10 @@ theorem a1i() { ph } = imp ps ph: by {
 }
 ```
 
-前提可以分配到蘊涵的兩邊，之後會用來證明 `@syl`：
+由 `@ax-2` 也能用同樣的方法，把前提分配到蘊涵的兩邊。證明的寫法完全相同，所以不用再寫一次，用 `inference` 產生：
 
 ```mmv3
-theorem a2i() { imp ph (imp ps ch) } = imp (imp ph ps) (imp ph ch): by {
-  0: ax-2[..];
-  qed: ax-mp !0 @0;
-}
+derive a2i = inference ax-2;
 ```
+
+之後會用這兩個定理證明 `@syl`。

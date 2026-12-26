@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { zipSync } from 'fflate'
-import { createFile, deleteFiles, FileError, mergeFiles, moveFiles, splitExtension, toFilePath, toFolderPath, toNewPath, toTree, type Files } from '../src/files.ts'
+import { createFile, deleteFiles, FileError, mergeFiles, moveFiles, setStart, SETTINGS, splitExtension, startOf, toFilePath, toFolderPath, toNewPath, toTree, type Files } from '../src/files.ts'
 import { fromZip, toZip } from '../src/zip.ts'
 
 const files: Files = new Map([['book.mmv3', 'b'], ['ch1/a.mmv3', '1'], ['ch1/x/b.mmv3', '2'], ['ch10.mmv3', '3']])
@@ -41,6 +41,46 @@ test('移動檔案和資料夾', () => {
   assert.deepEqual(moveFiles(files, 'ch1', 'ch1'), files)
   rejects(() => moveFiles(files, 'ch1/a.mmv3', 'book.mmv3'))
   rejects(() => moveFiles(files, 'ch1/a.mmv3', 'ch10.mmv3'))
+})
+
+const settings = (entry: string) => `{ "macros": { "inference": {} }, "entry": "${entry}" }`
+
+test('起點寫在設定檔裡，沒有設定檔時使用以前的起點', () => {
+  assert.equal(startOf(files, undefined), undefined)
+  assert.equal(startOf(files, 'book.mmv3'), 'book.mmv3')
+  const created = setStart(files, 'ch1/a.mmv3')
+  assert.equal(created.get(SETTINGS), '{\n  "entry": "./ch1/a.mmv3"\n}\n')
+  assert.equal(startOf(created, 'book.mmv3'), 'ch1/a.mmv3')
+  assert.deepEqual([...deleteFiles(created, SETTINGS)], [...files])
+
+  // 其他設定保留
+  const changed = setStart(new Map([...files, [SETTINGS, settings('./book.mmv3')]]), 'ch10.mmv3')
+  assert.deepEqual(JSON.parse(changed.get(SETTINGS)!), { macros: { inference: {} }, entry: './ch10.mmv3' })
+})
+
+test('設定檔有錯時不會被覆蓋，也不會改用以前的起點', () => {
+  for (const content of ['', '{', '[]', 'null', '"a"']) {
+    const broken: Files = new Map([...files, [SETTINGS, content]])
+    rejects(() => setStart(broken, 'book.mmv3'))
+    assert.equal(startOf(broken, 'book.mmv3'), undefined)
+    assert.equal(moveFiles(broken, 'book.mmv3', 'a.mmv3').get(SETTINGS), content)
+  }
+  // 只有 entry 有錯時可以修正
+  assert.equal(startOf(setStart(new Map([...files, [SETTINGS, '{ "entry": 1 }']]), 'book.mmv3'), undefined), 'book.mmv3')
+})
+
+test('移動起點或設定檔時更新 entry', () => {
+  const move = (path: string, entry: string, from: string, to: string) => {
+    const [content] = [...moveFiles(new Map([...files, [path, settings(entry)]]), from, to)].filter(([path]) => path.endsWith(SETTINGS)).map(([, content]) => content)
+    return content === settings(entry) ? 'same' : JSON.parse(content!).entry
+  }
+  assert.equal(move(SETTINGS, './book.mmv3', 'book.mmv3', 'logic/start.mmv3'), './logic/start.mmv3')
+  assert.equal(move(SETTINGS, './ch1/a.mmv3', 'ch1', 'part/ch1'), './part/ch1/a.mmv3')
+  assert.equal(move(SETTINGS, './book.mmv3', SETTINGS, `logic/${SETTINGS}`), '../book.mmv3')
+  assert.equal(move(`ch1/${SETTINGS}`, './a.mmv3', 'ch1/a.mmv3', 'a.mmv3'), '../a.mmv3')
+  // 不受影響，或一起移動時，排版也不變
+  assert.equal(move(SETTINGS, './book.mmv3', 'ch1', 'ch2'), 'same')
+  assert.equal(move(`ch1/${SETTINGS}`, './a.mmv3', 'ch1', 'part'), 'same')
 })
 
 test('刪除資料夾時不影響名稱開頭相同的檔案', () => {

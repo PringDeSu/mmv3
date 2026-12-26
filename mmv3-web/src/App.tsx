@@ -4,7 +4,7 @@ import { useCheck } from './check.ts'
 import DeclarationList from './DeclarationList.tsx'
 import Editor, { type EditorHandle } from './Editor.tsx'
 import {
-  createFile, deleteFiles, FileError, isInside, isMarkdown, mergeFiles, moveFiles, movePath, toFilePath, toFolderPath, toNewPath, toTree,
+  createFile, deleteFiles, FileError, isInside, isMarkdown, mergeFiles, moveFiles, movePath, setStart, SETTINGS, startOf, toFilePath, toFolderPath, toNewPath, toTree,
 } from './files.ts'
 import FileTree from './FileTree.tsx'
 import { TextContext, useLanguage, useText } from './i18n.ts'
@@ -24,7 +24,8 @@ interface Location {
 }
 
 export default function App() {
-  const { files, start, saved } = useProject()
+  const { files, start: savedStart, saved } = useProject()
+  const start = startOf(files, savedStart)
   const [open, setOpen] = useSetting('open', 'ch1/inference.mmv3.md')
   const [target, setTarget] = useState<Omit<Location, 'path'>>({})
   const [visited, setVisited] = useState<Location[]>([])      // 每次跳走之前的位置，最近的在最後
@@ -154,6 +155,21 @@ export default function App() {
     })
   }
 
+  /** 起點寫進設定檔。已經是起點時打開設定檔；它是以前存在瀏覽器裡的起點時，則是取消。 */
+  const toggleStart = (path: string) => {
+    if (path === start) {
+      if (files.has(SETTINGS)) show({ path: SETTINGS })
+      else updateProject(() => ({ start: undefined }))
+      return
+    }
+    try {
+      updateProject(({ files }) => ({ files: setStart(files, path), start: undefined }))
+    } catch (error) {
+      if (!(error instanceof FileError)) throw error
+      setMessage({ title: text.entryNotSet, help: error.describe(text) })
+    }
+  }
+
   const exportZip = () => {
     const url = URL.createObjectURL(new Blob([toZip(files)], { type: 'application/zip' }))
     Object.assign(document.createElement('a'), { href: url, download: 'mmv3.zip' }).click()
@@ -223,9 +239,9 @@ export default function App() {
         <div className="d-flex flex-grow-1 overflow-hidden">
           <nav className="sidebar border-end overflow-auto p-2" aria-label={text.files}>
             <button className="btn btn-sm btn-primary w-100 mb-2" onClick={() => create('')}>+ {text.newFile}</button>
-            <FileTree folder={tree} current={current} start={start} errors={errors}
+            <FileTree folder={tree} current={current} start={start} hasSettings={files.has(SETTINGS)} errors={errors}
               onOpen={(path) => show({ path })} onCreate={create} onRename={rename} onDelete={remove}
-              onStart={(start) => updateProject(() => ({ start }))} />
+              onStart={toggleStart} />
           </nav>
 
           <main className="pane d-flex flex-column">

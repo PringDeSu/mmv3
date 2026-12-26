@@ -3,7 +3,9 @@ import type { Files } from './files.ts'
 
 // 每個檔案各存一個 key，這樣兩個分頁編輯不同的檔案時不會互相覆蓋
 const FILE = 'mmv3:file:'
-const START = 'mmv3:start'    // 沒有設定起點時是 ""；沒有這個 key 代表第一次開啟
+// 以前的起點，現在寫在設定檔裡，見 files.ts 的 startOf。沒有時是 ""。
+// 這個 key 一定要存在：沒有它代表第一次開啟，會放入範例，蓋掉同名的檔案
+const START = 'mmv3:start'
 
 export interface Project {
   files: Files
@@ -17,7 +19,10 @@ const listeners = new Set<() => void>()
 
 const stored = load()
 if (stored) project = stored
-else updateProject(() => ({ files: example(), start: 'book.mmv3.md' }))
+else {
+  unsaved.add(START)          // 起點沒有改變，所以要另外要求寫入
+  updateProject(() => ({ files: example() }))
+}
 
 // 其他分頁的修改
 window.addEventListener('storage', ({ key, newValue }) => {
@@ -79,7 +84,7 @@ function load(): Project | undefined {
 }
 
 function example(): Files {
-  const sources = import.meta.glob<string>(['./example/**/*.mmv3', './example/**/*.mmv3.md'], { query: '?raw', import: 'default', eager: true })
+  const sources = import.meta.glob<string>(['./example/**/*.mmv3', './example/**/*.mmv3.md', './example/**/book.settings.json'], { query: '?raw', import: 'default', eager: true })
   return new Map(Object.entries(sources).map(([path, content]) => [path.slice('./example/'.length), content]))
 }
 

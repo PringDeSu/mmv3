@@ -6,16 +6,17 @@ interface Props {
   folder: Folder
   current: string | undefined
   start: string | undefined
+  hasSettings: boolean                  // 起點寫在設定檔裡
   errors: ReadonlyMap<string, number>   // 檔案的錯誤數量，沒有錯誤的檔案不在裡面
   onOpen: (path: string) => void
-  onStart: (path: string | undefined) => void
+  onStart: (path: string) => void
   onCreate: (folder: string) => void
   onRename: (path: string, isFolder: boolean) => void
   onDelete: (path: string, isFolder: boolean) => void
 }
 
 export default function FileTree(props: Props) {
-  const { folder, current, start, errors, onOpen, onStart, onCreate, onRename, onDelete } = props
+  const { folder, current, start, hasSettings, errors, onOpen, onStart, onCreate, onRename, onDelete } = props
   const text = useText()
   return (
     <ul className="file-tree">
@@ -26,8 +27,8 @@ export default function FileTree(props: Props) {
           </button>
           {errors.has(path) && <span className="badge text-bg-danger" title={text.errorCount}>{errors.get(path)}</span>}
           {!isBookSettings(path) && (
-            <Action icon="⚑" label={path === start ? text.unsetEntry : text.setEntry} pinned={path === start}
-              onClick={() => onStart(path === start ? undefined : path)} />
+            <Action icon="⚑" label={path !== start ? text.setEntry : hasSettings ? text.openSettings : text.unsetEntry} pinned={path === start}
+              onClick={() => onStart(path)} />
           )}
           <Action icon="✎" label={text.rename} onClick={() => onRename(path, false)} />
           <Action icon="×" label={text.remove} onClick={() => onDelete(path, false)} />

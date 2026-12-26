@@ -1,6 +1,6 @@
 # Macro 實作計劃：mmv3-web
 
-狀態：尚未實作，要等 mmv3 和 mmv3-view 的部分完成。整體設計、語法和設定檔的格式見 [mmv3 的計劃](../../mmv3/docs/macro-plan.md)，尋找設定檔的規則見 [mmv3-view 的計劃](../../mmv3-view/docs/macro-plan.md)，這裡只寫這個 repo 的修改。
+狀態：已經完成，第三方 macro 除外。整體設計、語法和設定檔的格式見 [mmv3 的計劃](../../mmv3/docs/macro-plan.md)，尋找設定檔的規則見 [mmv3-view 的計劃](../../mmv3-view/docs/macro-plan.md)，這裡只寫這個 repo 的修改。
 
 第一版只支援內建的 macro。
 

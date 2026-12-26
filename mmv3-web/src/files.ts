@@ -1,5 +1,5 @@
-import { isBookSettings, normalizePath } from 'mmv3'
-import { isSource } from 'mmv3-view'
+import { bookEntry, isBookSettings, normalizePath } from 'mmv3'
+import { isSource, relativePath } from 'mmv3-view'
 import { en, type Text } from './i18n.ts'
 
 /** 路徑（正規化後，例如 ch1/a1i.mmv3.md）→ 內容。資料夾只是路徑的一部分，所以沒有空資料夾。 */
@@ -75,18 +75,57 @@ export function mergeFiles(files: Files, added: Files): Files {
   return checkNames(new Map([...files, ...added]))
 }
 
+/** 設定檔的 entry 會跟著更新，其他檔案的 include 和 import 不會。 */
 export function moveFiles(files: Files, from: string, to: string): Files {
   const result = new Map<string, string>()
   for (const [path, content] of files) {
     const target = movePath(path, from, to)
     if (result.has(target)) throw new FileError((text) => text.alreadyExists(target))
-    result.set(target, content)
+    result.set(target, isBookSettings(path) ? moveEntry(path, content, from, to) : content)
   }
   return checkNames(result)
 }
 
+function moveEntry(path: string, content: string, from: string, to: string): string {
+  const entry = bookEntry(path, content)
+  if (entry === undefined) return content
+  const [newPath, newEntry] = [movePath(path, from, to), movePath(entry, from, to)]
+  // 一起移動時相對位置不變，不用修改，才會保留原本的排版
+  return bookEntry(newPath, content) === newEntry ? content : withEntry(newPath, content, newEntry)
+}
+
 export function deleteFiles(files: Files, target: string): Files {
   return new Map([...files].filter(([path]) => !isInside(path, target)))
+}
+
+/** ⚑ 使用的設定檔，在專案的最外層。 */
+export const SETTINGS = 'book.settings.json'
+
+/** 目前的起點。有設定檔時以它為準，它有錯時是 undefined。saved 是以前存在瀏覽器裡的起點。 */
+export function startOf(files: Files, saved: string | undefined): string | undefined {
+  const settings = files.get(SETTINGS)
+  return settings === undefined ? saved : bookEntry(SETTINGS, settings)
+}
+
+/** 把起點寫進設定檔，沒有設定檔時建立一份。設定檔不是合法的 JSON 時 throw FileError，不會覆蓋它。 */
+export function setStart(files: Files, start: string): Files {
+  return checkNames(new Map(files).set(SETTINGS, withEntry(SETTINGS, files.get(SETTINGS) ?? '{}', start)))
+}
+
+/** 只改變 entry，其他設定保留，但是排版可能改變。 */
+function withEntry(path: string, content: string, entry: string): string {
+  const relative = relativePath(path, entry)
+  return `${JSON.stringify({ ...parseSettings(content), entry: relative.startsWith('../') ? relative : `./${relative}` }, null, 2)}\n`
+}
+
+function parseSettings(content: string): object {
+  try {
+    const json: unknown = JSON.parse(content)
+    if (typeof json === 'object' && json !== null && !Array.isArray(json)) return json
+  } catch {
+    // 和不是 object 時相同
+  }
+  throw new FileError((text) => text.brokenSettings)
 }
 
 // 同一個名稱不能又是檔案又是資料夾，否則匯出的 ZIP 無法解開
