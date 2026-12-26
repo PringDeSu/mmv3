@@ -2,6 +2,8 @@
 
 mmv3 的 playground：在瀏覽器裡寫定理、即時檢查，並用 KaTeX 顯示證明過程。純靜態網站，不需要 server。
 
+它用來試用和暫時寫一些東西。正式寫定理請用 [mmv3-vscode](../mmv3-vscode)。
+
 支援 `.mmv3`，以及在 Markdown 裡寫證明的 `.mmv3.md`（[規則](../mmv3/docs/markdown.md)）。檔案存在瀏覽器裡，清除瀏覽器資料就會消失，可以匯出和匯入 ZIP。
 
 檔案旁邊的 ⚑ 指定從哪個檔案開始檢查，寫在 `book.settings.json`。可以使用的 macro 也寫在這個檔案，見 [macro.md](../mmv3/docs/macro.md)。
