@@ -22,8 +22,8 @@ import { Books, checkOpen, toPage, useMmv3, type Page } from 'mmv3-view'
 
 const read = (path: string) => files.get(path)
 const books = new Books()
-books.update(files.keys(), read)                                         // 找出每個檔案屬於哪本書
-const check = checkOpen([path], books, read, () => undefined).get(path)! // 從最外層的章節檔開始檢查
+books.update(files.keys(), read)                                         // 找出每個檔案屬於哪本書，要包含 book.settings.json
+const check = checkOpen([path], books, read, () => undefined).get(path)! // 從設定檔或最外層的章節檔開始檢查
 
 const md = useMmv3(new MarkdownIt({ html: true }), (env) => (env as { page?: Page }).page)
 const html = md.render(check.sources.get(path)!, { page: toPage(check, path) })
