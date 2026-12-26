@@ -3,11 +3,13 @@
   "displayName": "mmv3",
   "description": "在 VS Code 裡寫 mmv3 證明",
   "private": true,
-  "version": "0.0.1",
+  "version": "1.0.0",
   "publisher": "mmv3",
   "type": "module",
   "engines": {
-    "vscode": "^1.138.0"
+    "vscode": "^1.138.0",
+    "mmv3": "^1.0.0",
+    "mmv3-view": "^1.0.0"
   },
   "categories": [
     "Programming Languages"

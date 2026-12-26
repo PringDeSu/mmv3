@@ -10,16 +10,18 @@
 - 自動從最外層的章節檔開始檢查，狀態列會顯示是哪一個。
 - 在 Markdown 裡輸入 `mmv3`，從建議中選擇，會放入一個新的區塊。沒有出現建議時按 Ctrl+Space。
 
-規劃和進度見 [docs/plan.md](docs/plan.md)。
+程式怎麼組成和怎麼修改見[開發文件](docs/development.md)。
 
 ## 安裝
+
+需要 VS Code 1.138 以上，以及 Node 24.2 以上。
 
 ```bash
 (cd ../mmv3 && npm install && npm run build)   # 核心要先 build，之後每次修改核心也要重新 build
 (cd ../mmv3-view && npm install)               # 不用 build
 npm install
 npm run package
-code --install-extension mmv3-vscode-0.0.1.vsix
+code --install-extension mmv3-vscode-1.0.0.vsix
 ```
 
 ## 設定
@@ -30,18 +32,8 @@ code --install-extension mmv3-vscode-0.0.1.vsix
 { "mmv3.entry": "book.mmv3.md" }
 ```
 
-路徑相對於打開的資料夾。規則見 [docs/plan.md](docs/plan.md#從哪個檔案開始檢查)。
+- 路徑相對於打開的資料夾，例如 `logic/book.mmv3.md`。不能寫絕對路徑。存檔後立刻生效。
+- 指定的起點沒有用到目前的檔案時，那個檔案仍然自動尋找，所以草稿不受影響。
+- 指定的檔案不存在時也會自動尋找，並在狀態列顯示警告。
 
-## 開發
-
-在 VS Code 按 F5，會用範例書打開一個新的視窗。
-
-```bash
-npm run check          # 型別檢查 + 所有測試
-npm test               # 不需要 VS Code 的測試
-npm run test:vscode    # 在背景的 VS Code 執行，不會出現視窗
-```
-
-- 這個 repo 只負責和 VS Code 連接。尋找起點、卡片、公式、連結、跳到定義都在 [mmv3-view](../mmv3-view)，和 mmv3-web 共用。
-- `media/preview.js` 在預覽裡執行，只負責點了引用之後，捲動到其他檔案的定理。
-- 語言的行為都在 `../mmv3`，不要在這裡重寫。
+只會尋找 workspace 裡的檔案，所以要用 VS Code 打開整本書的資料夾，不能只打開其中一章。
