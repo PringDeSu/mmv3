@@ -1,16 +1,19 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { checkFiles } from "../src/check.ts";
+import { checkBook, checkProject } from "../src/check.ts";
 import { toJson } from "../src/json.ts";
-import type { DerivedTheorem, Macro, MacroContext, MacroTable, SourceTheorem } from "../src/macro.ts";
+import type { DerivedTheorem, Macro, MacroContext, SourceTheorem } from "../src/macro.ts";
 import { deduction, inference } from "../src/macros/hilbert.ts";
+import { builtinMacros } from "../src/macros/index.ts";
 
 const prop = readFileSync(new URL("fixtures/valid/prop.mmv3", import.meta.url), "utf8");
 
-/** 從 entry 開始檢查，回傳每個錯誤的 [檔案, code, 標示的文字]。 */
-function run(files: Record<string, string>, entry = "main.mmv3", macros: MacroTable = new Map()) {
-  const result = checkFiles(entry, (path) => files[path], macros);
+/** 從 entry 開始檢查，回傳每個錯誤的 [檔案, code, 標示的文字]。沒有 macros 時不使用設定檔。 */
+function run(files: Record<string, string>, entry = "main.mmv3", macros?: object, available = builtinMacros) {
+  const all = { ...files, "book.settings.json": JSON.stringify({ entry: `./${entry}`, macros }) };
+  const read = (path: string) => (all as Record<string, string>)[path];
+  const result = macros ? checkBook("book.settings.json", read, { macros: available }) : checkProject(entry, read);
   const { declarations, inlines, diagnostics } = result;
   return {
     result, declarations, inlines,
@@ -52,15 +55,10 @@ test("寫到一半的 derive 只回報語法錯誤", () => {
   assert.deepEqual(run({ "main.mmv3": "derive x = inference\naxiom" }).errors.map(([, code]) => code), ["SYNTAX_ERROR", "SYNTAX_ERROR"]);
 });
 
-const enable = (macro: Macro, json: unknown) => {
-  const settings = macro.readSettings(json);
-  assert.ok(settings.ok);
-  return [macro.name, { macro, settings: settings.value }] as const;
+const settings = {
+  inference: { imp: "imp", mp: "ax-mp" },
+  deduction: { imp: "imp", syl: "syl", variables: ["ph", "ps", "ch", "th"] },
 };
-const builtin: MacroTable = new Map([
-  enable(inference, { imp: "imp", mp: "ax-mp" }),
-  enable(deduction, { imp: "imp", syl: "syl", variables: ["ph", "ps", "ch", "th"] }),
-]);
 
 // prop.mmv3 加上 syl 和需要的公理
 const book = `${prop}
@@ -72,8 +70,8 @@ theorem syl() { imp ph ps, imp ps ch } = imp ph ch: by { 0: a1i[ps: ph] !1; 1: a
 `;
 
 /** 在 book 後面接上 source，回傳 source 裡每個宣告的敘述和每個錯誤。 */
-function derive(source: string, macros = builtin) {
-  const { result, errors, messages } = run({ "main.mmv3": book + source }, "main.mmv3", macros);
+function derive(source: string, macros: object = settings, available?: readonly Macro[]) {
+  const { result, errors, messages } = run({ "main.mmv3": book + source }, "main.mmv3", macros, available);
   const statements = toJson(result).declarations.filter(({ range }) => range.from >= book.length).map(({ name, ok, statement }) => {
     if (!statement) return [name, ok];
     const { dvars, hyps, concl } = statement;
@@ -147,7 +145,7 @@ test("名稱重複時，標在名稱", () => {
 
 test("需要的定理還沒有宣告時，標在整個 derive，仍然有敘述", () => {
   const source = "derive con4d = deduction ax-1;";
-  const { declarations, errors, messages } = run({ "main.mmv3": `${prop}var wff th() = "t"; ${source}` }, "main.mmv3", builtin);
+  const { declarations, errors, messages } = run({ "main.mmv3": `${prop}var wff th() = "t"; ${source}` }, "main.mmv3", settings);
   assert.deepEqual(errors, [["main.mmv3", "UNKNOWN_STATEMENT", source]]);
   assert.equal(messages[0], 'deduction: unknown statement "syl"');
   assert.deepEqual([declarations.at(-1)!.ok, declarations.at(-1)!.statement?.hyps.length], [false, 1]);
@@ -160,7 +158,7 @@ test("來源和 macro 用到的名稱都要在看得到的檔案", () => {
     "lib.mmv3": 'import "./base.mmv3"; axiom ax-mp() {} = ph; axiom syl() {} = ph; axiom ax-1() {} = ph;',
     "use.mmv3": 'import "./base.mmv3"; derive t = inference ax-3; derive u = inference ax-1; derive v = deduction ax-3;',
     "base.mmv3": 'type wff #000000; var wff ph() = "p"; var wff ps() = "q"; wff imp(wff, wff) = "$0$1"; axiom ax-3() {} = imp ph ph;',
-  }, "main.mmv3", builtin);
+  }, "main.mmv3", settings);
   assert.deepEqual(errors.map(([, ...error]) => error), [
     ["UNKNOWN_STATEMENT", "derive t = inference ax-3;"], ["UNKNOWN_STATEMENT", "ax-1"], ["UNKNOWN_STATEMENT", "derive v = deduction ax-3;"],
   ]);
@@ -168,10 +166,10 @@ test("來源和 macro 用到的名稱都要在看得到的檔案", () => {
 });
 
 test("設定裡的名稱寫錯時，錯誤出現在 derive", () => {
-  const errors = (macro: Macro, json: unknown) =>
-    derive(`derive t = ${macro.name} ax-1;`, new Map([...builtin, enable(macro, json)])).errors;
-  assert.deepEqual(errors(inference, { imp: "imp", mp: "nope" }).at(-1), ["UNKNOWN_STATEMENT", "derive t = inference ax-1;"]);
-  const variables = (...variables: string[]) => errors(deduction, { imp: "imp", syl: "syl", variables });
+  const wrong = derive("derive t = inference ax-1;", { ...settings, inference: { imp: "imp", mp: "nope" } });
+  assert.deepEqual(wrong.errors.at(-1), ["UNKNOWN_STATEMENT", "derive t = inference ax-1;"]);
+  const variables = (...variables: string[]) =>
+    derive("derive t = deduction ax-1;", { ...settings, deduction: { imp: "imp", syl: "syl", variables } }).errors;
   assert.deepEqual(variables("ph", "ps", "nope"), [["UNKNOWN_SYMBOL", "derive t = deduction ax-1;"]]);
   assert.deepEqual(variables("ph", "ps", "imp"), [["TERM_ARITY", "derive t = deduction ax-1;"]]);
   assert.deepEqual(variables("ph", "ps", "x"), [["SUBST_TYPE", "derive t = deduction ax-1;"]]);
@@ -201,7 +199,7 @@ test("內建的 macro 的設定", () => {
 function custom(body: (source: SourceTheorem, context: MacroContext) => DerivedTheorem, source = "ax-1") {
   const macro: Macro = { name: "my.macro", readSettings: () => ({ ok: true, value: undefined }), derive: ([source], _, context) => body(source!, context) };
   // 前後的宣告都不受影響
-  const { errors, messages, statements } = derive(`derive t = my.macro ${source}; derive after = inference ax-1;`, new Map([...builtin, enable(macro, undefined)]));
+  const { errors, messages, statements } = derive(`derive t = my.macro ${source}; derive after = inference ax-1;`, { ...settings, "my.macro": {} }, [...builtinMacros, macro]);
   assert.deepEqual(statements.at(-1)!.slice(0, 2), ["after", true]);
   return { errors, messages, statement: statements[0]! };
 }

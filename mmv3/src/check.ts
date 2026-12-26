@@ -2,10 +2,12 @@ import type { Tree } from "@lezer/common";
 import type { Diagnostic } from "./diagnostic.ts";
 import { Elaborator, type Declaration, type Scope } from "./elaborate.ts";
 import type { Term } from "./kernel/index.ts";
-import type { Notation } from "./latex.ts";
-import type { MacroTable } from "./macro.ts";
+import { Notation } from "./latex.ts";
+import type { Macro, MacroTable } from "./macro.ts";
+import { builtinMacros } from "./macros/index.ts";
 import { readDocument, toParts, type Document } from "./markdown.ts";
 import { normalizePath, resolvePath } from "./path.ts";
+import { readSettings } from "./settings.ts";
 import { nameKind, parse, toTree, type Program, type Range, type Token } from "./syntax/parse.ts";
 
 /** 含有 Term，不能直接 JSON.stringify（共用的子樹展開後可能指數成長），請用 toJson。 */
@@ -14,7 +16,7 @@ export interface CheckResult {
   declarations: Declaration[];
   inlines: Inline[];          // 同一個檔案的排在一起，依位置排序
   notation: Notation;         // 把 Term 轉成 LaTeX
-  diagnostics: Diagnostic[];  // 章節檔在最前，接著依檔案檢查的順序；同一個檔案內依位置排序
+  diagnostics: Diagnostic[];  // 設定檔和章節檔在最前，接著依檔案檢查的順序；同一個檔案內依位置排序
   /** 這個檔案看得到哪些檔案，包含它自己。章節檔和沒有檢查到的檔案是 undefined。 */
   visibleFiles(path: string): ReadonlySet<string> | undefined;
 }
@@ -43,17 +45,39 @@ export function check(source: string): CheckResult {
  * 只有讀不到 entry 時會 throw，其餘問題一律放在 diagnostics。
  */
 export function checkProject(entry: string, read: ReadFile): CheckResult {
-  return checkFiles(entry, read, new Map());
+  const path = normalizePath(entry);
+  return checkFiles(path, read, new Map()) ?? unreadable(path);
 }
 
-/** 和 checkProject 相同，但可以使用 macros。 */
-export function checkFiles(entry: string, read: ReadFile, macros: MacroTable): CheckResult {
+/**
+ * 驗證一本書，從設定檔的 entry 開始，可以使用設定檔列出的 macro，規則見 docs/macro.md。
+ * macros 是所有可以啟用的 macro，省略時是內建的。它們的程式會在這裡執行，所以只能放信任的。
+ * 只有讀不到設定檔時會 throw，其餘問題一律放在 diagnostics。
+ */
+export function checkBook(settingsPath: string, read: ReadFile, { macros: available = builtinMacros }: { macros?: readonly Macro[] } = {}): CheckResult {
+  const path = normalizePath(settingsPath);
+  const source = read(path) ?? unreadable(path);
+  const { entry, macros, diagnostics } = readSettings(path, source, available);
+  const result = entry === undefined ? undefined : checkFiles(entry, read, macros);
+  if (entry !== undefined && !result) {
+    diagnostics.push({ file: path, code: "FILE_NOT_FOUND", message: `cannot read "${entry}"`, range: { from: 0, to: 0 } });
+  }
+  if (!result) return { ok: false, declarations: [], inlines: [], notation: new Notation(), diagnostics, visibleFiles: () => undefined };
+  return { ...result, ok: result.ok && diagnostics.length === 0, diagnostics: [...diagnostics, ...result.diagnostics] };
+}
+
+function unreadable(path: string): never {
+  throw new Error(`cannot read "${path}"`);
+}
+
+/** entry 是正規化後的路徑，讀不到時回傳 undefined。 */
+function checkFiles(entry: string, read: ReadFile, macros: MacroTable): CheckResult | undefined {
   const load = (path: string): File | undefined => {
     const source = read(path);
     return source === undefined ? undefined : new File(path, source);
   };
-  const root = load(normalizePath(entry));
-  if (!root) throw new Error(`cannot read "${normalizePath(entry)}"`);
+  const root = load(entry);
+  if (!root) return undefined;
 
   const { chapters, listed } = expand(root, load);
   const files = [...chapters];
