@@ -12,7 +12,7 @@
 | 檔案 | 用途 |
 |---|---|
 | `src/extension.ts` | 啟動，把檢查結果送到錯誤標示、狀態列、行號旁的符號和預覽 |
-| `src/project.ts` | `Project`：workspace 裡的檔案和檢查結果，檔案改變時重新檢查 |
+| `src/project.ts` | `Project`：workspace 裡的檔案、設定檔和檢查結果，檔案改變時重新檢查 |
 | `src/preview.ts` | 內建 Markdown 預覽裡的卡片，以及什麼時候要重新整理 |
 | `src/gutter.ts` | 行號前面的 ✓ 和 ✗ |
 | `media/preview.js` | 在預覽裡執行，只負責點了引用之後，捲動到其他檔案的定理 |
@@ -22,11 +22,11 @@
 
 ## 什麼時候檢查
 
-`Project` 監看 workspace 裡的檔案、還沒存檔的內容和設定。
+`Project` 監看 workspace 裡的檔案、`book.settings.json`、還沒存檔的內容和設定。設定檔不是 mmv3 原始碼，所以沒有預覽和行號旁的符號。
 
 - 停止輸入 0.3 秒後檢查，打開或關閉檔案、修改設定時立刻檢查。
 - 只檢查打開的檔案所屬的書，還沒存檔的內容優先於硬碟。
-- 一般的 Markdown 也會啟動 extension，所以用到 mmv3 之前什麼都不做。
+- 一般的 Markdown 也會啟動 extension，所以用到 mmv3 之前什麼都不做。打開設定檔也算用到。
 - 預覽和跳到定義可能在檢查之前就需要結果，這時 `check(path)` 會先檢查完再回傳。
 
 檢查在 extension host 裡直接執行。`checkOpen` 不依賴 VS Code，以後太慢時可以移到 worker。
@@ -35,7 +35,7 @@
 
 自動尋找的規則見 [mmv3-view 的開發文件](../../mmv3-view/docs/development.md#從哪個檔案開始檢查)，`mmv3.entry` 的規則見 [README](../README.md#設定)。
 
-- 設定的路徑相對於檔案所在的 workspace folder，由 `configuredEntry` 轉成完整路徑。
+- `mmv3.entry` 就是 `checkOpen` 的 `preferred`，有設定檔的書不會用到。路徑相對於檔案所在的 workspace folder，由 `configuredEntry` 轉成完整路徑。
 - 狀態列顯示目前的起點，按一下可以打開它。
 
 ## 內建的 Markdown 預覽

@@ -1,12 +1,12 @@
 import { readFileSync } from 'node:fs'
-import { normalizePath } from 'mmv3'
+import { isBookSettings, normalizePath } from 'mmv3'
 import { Books, checkOpen, isSource, type Check } from 'mmv3-view'
 import * as vscode from 'vscode'
 
 const DELAY = 300             // 停止輸入多久後檢查
-const SOURCES = '**/*.{mmv3,mmv3.md}'
+const INPUTS = '**/{*.mmv3,*.mmv3.md,book.settings.json}'
 
-/** workspace 裡的 mmv3 檔案和檢查結果。檔案改變時會自動重新檢查。 */
+/** workspace 裡的 mmv3 檔案、設定檔和檢查結果。檔案改變時會自動重新檢查。 */
 export class Project implements vscode.Disposable {
   readonly #books = new Books()
   #paths: readonly string[] = []                            // workspace 裡的檔案
@@ -24,13 +24,13 @@ export class Project implements vscode.Disposable {
 
   constructor() {
     const onDocument = (delay: number) => ({ uri }: vscode.TextDocument) => {
-      if (isFile(uri)) this.#changed(delay)
+      if (isInput(uri)) this.#changed(delay)
     }
     const onList = () => {
       this.#finding = undefined
       this.#changed(DELAY)
     }
-    const watcher = vscode.workspace.createFileSystemWatcher(SOURCES)
+    const watcher = vscode.workspace.createFileSystemWatcher(INPUTS)
     this.#disposables = [
       this.#didCheck, watcher,
       vscode.workspace.onDidChangeTextDocument(({ document }) => onDocument(DELAY)(document)),
@@ -101,8 +101,14 @@ export class Project implements vscode.Disposable {
   }
 }
 
+/** mmv3 原始碼，不包含設定檔。 */
 export function isFile(uri: vscode.Uri): boolean {
   return uri.scheme === 'file' && isSource(uri.path)
+}
+
+/** 改變時要重新檢查的檔案。 */
+function isInput(uri: vscode.Uri): boolean {
+  return isFile(uri) || (uri.scheme === 'file' && isBookSettings(uri.path))
 }
 
 /** 核心的路徑以 "/" 分隔，和 uri.path 相同。 */
@@ -111,12 +117,12 @@ export function toUri(path: string): vscode.Uri {
 }
 
 async function findSources(): Promise<readonly string[]> {
-  const uris = await vscode.workspace.findFiles(SOURCES, '**/node_modules/**')
-  return uris.filter(isFile).map(({ path }) => path)
+  const uris = await vscode.workspace.findFiles(INPUTS, '**/node_modules/**')
+  return uris.filter(isInput).map(({ path }) => path)
 }
 
 function openDocuments(): Map<string, vscode.TextDocument> {
-  return new Map(vscode.workspace.textDocuments.filter(({ uri }) => isFile(uri)).map((document) => [document.uri.path, document]))
+  return new Map(vscode.workspace.textDocuments.filter(({ uri }) => isInput(uri)).map((document) => [document.uri.path, document]))
 }
 
 /** 還沒存檔的內容優先，其次是硬碟。 */
@@ -133,7 +139,7 @@ function reader(documents: ReadonlyMap<string, vscode.TextDocument>): (path: str
   }
 }
 
-/** 設定裡指定的起點，相對於 path 所在的 workspace folder。 */
+/** 設定 mmv3.entry 指定的起點，相對於 path 所在的 workspace folder。 */
 function configuredEntry(path: string): string | undefined {
   const uri = toUri(path)
   const entry = vscode.workspace.getConfiguration('mmv3', uri).get<string>('entry')

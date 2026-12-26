@@ -13,14 +13,15 @@ async function open(path: string): Promise<vscode.TextEditor> {
   return editor!
 }
 
-/** 目前所有的 mmv3 錯誤：檔案:行:欄 代號，行和欄從 1 開始。 */
+/** 目前所有的 mmv3 錯誤：檔案:行:欄 代號，行和欄從 1 開始。檔案之間的順序不固定，所以要排序。 */
 function problems(): string[] {
   return vscode.languages.getDiagnostics().flatMap(([file, list]) => list
     .filter(({ source }) => source === 'mmv3')
-    .map(({ range: { start }, code }) => `${vscode.workspace.asRelativePath(file)}:${start.line + 1}:${start.character + 1} ${code}`))
+    .map(({ range: { start }, code }) => `${vscode.workspace.asRelativePath(file)}:${start.line + 1}:${start.character + 1} ${code}`)).sort()
 }
 
-async function waitFor(expected: string[]): Promise<void> {
+async function waitFor(errors: string[]): Promise<void> {
+  const expected = errors.toSorted()
   const end = Date.now() + 5000
   while (Date.now() < end) {
     if (JSON.stringify(problems()) === JSON.stringify(expected)) return
@@ -85,6 +86,42 @@ const tests: Record<string, () => Promise<void>> = {
     await vscode.workspace.fs.delete(uri('other.mmv3'))
   },
 
+  async '設定檔還沒存檔的修改也有效，它的錯誤標在它自己'() {
+    await open('macro/ch1/inference.mmv3.md')
+    await waitFor([])
+    const settings = await open('macro/book.settings.json')
+    const disabled = ['macro/ch1/inference.mmv3.md:15:14 MACRO_DISABLED', 'macro/ch2/syl.mmv3:4:6 UNKNOWN_STATEMENT', 'macro/ch2/syl.mmv3:9:14 MACRO_DISABLED']
+    await replace(settings, '"ax-mp"', '1')
+    await waitFor(['macro/book.settings.json:1:1 MACRO_SETTINGS', ...disabled.toSpliced(2, 1, 'macro/ch2/syl.mmv3:9:1 UNKNOWN_STATEMENT')])
+    await vscode.commands.executeCommand('undo')
+    await waitFor([])
+
+    // 不知道書從哪裡開始
+    await replace(settings, '{', '')
+    await waitFor(['macro/book.settings.json:1:1 SETTINGS_INVALID', ...disabled])
+    await vscode.commands.executeCommand('undo')
+    await waitFor([])
+    assert.equal(settings.document.isDirty, false)
+  },
+
+  async '只打開設定檔時也檢查，刪除後重新尋找'() {
+    const settings = uri('macro/book.settings.json')
+    const source = readFileSync(settings.fsPath, 'utf8')
+    await open('macro/book.settings.json')
+    writeFileSync(settings.fsPath, source.replace('"./book', '"./nope'))
+    await waitFor(['macro/book.settings.json:1:1 FILE_NOT_FOUND'])
+    writeFileSync(settings.fsPath, source)
+    await waitFor([])
+    await vscode.commands.executeCommand('workbench.action.closeAllEditors')
+
+    await open('macro/ch2/syl.mmv3')
+    await waitFor([])
+    await vscode.workspace.fs.delete(settings)
+    await waitFor(['macro/ch1/inference.mmv3.md:15:14 MACRO_DISABLED', 'macro/ch2/syl.mmv3:4:6 UNKNOWN_STATEMENT', 'macro/ch2/syl.mmv3:9:14 MACRO_DISABLED'])
+    writeFileSync(settings.fsPath, source)
+    await waitFor([])
+  },
+
   async 'Markdown 裡的區塊有上色，包括清單裡的，其他部分不受影響'() {
     // VS Code 自己測試上色時用的指令
     const tokens = async (path: string) => (await vscode.commands.executeCommand<{ c: string; t: string }[]>('_workbench.captureSyntaxTokens', uri(path)))
@@ -115,6 +152,10 @@ const tests: Record<string, () => Promise<void>> = {
     assert.match(book, /language-text/)
     // 說明文字裡的引用，連到其他檔案的定理
     assert.match(book, /<a href="ch2\/syl\.mmv3#L2"/)
+
+    // 由 macro 產生的定理
+    const derived = await render((await open('macro/ch1/inference.mmv3.md')).document)
+    assert.match(derived, /id="mmv3-a2i".*✓.*由 <code>inference<\/code> 從 .*<a href="\.\.\/base\.mmv3\.md#mmv3-ax-2"/s)
   },
 
   async '跳到定義：證明、說明文字、include 的檔案'() {
@@ -134,6 +175,9 @@ const tests: Record<string, () => Promise<void>> = {
     assert.deepEqual(await jump('ch2/syl.mmv3', '0: '), ['ch1/inference.mmv3.md:6 '])       // 沒有打開的檔案
     assert.deepEqual(await jump('book.mmv3.md', '"./ch2'), ['ch2/syl.mmv3:1 '])
     assert.deepEqual(await jump('ch1/id.mmv3.md', '只'), [])
+    await open('macro/base.mmv3.md')
+    assert.deepEqual(await jump('macro/ch1/inference.mmv3.md', '= inference '), ['macro/base.mmv3.md:32 ax-2'])
+    assert.deepEqual(await jump('macro/ch2/syl.mmv3', '1: '), ['macro/ch1/inference.mmv3.md:15 a2i'])
   },
 
   async '新增區塊的 snippet'() {

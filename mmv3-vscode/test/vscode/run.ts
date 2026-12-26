@@ -14,7 +14,9 @@ const result = join(temp, 'result.txt')
 const suite = join(root, 'out/suite.cjs')
 
 buildSync({ entryPoints: [join(root, 'test/vscode/suite.ts')], outfile: suite, bundle: true, platform: 'node', format: 'cjs', external: ['vscode'] })
-cpSync(join(root, '../mmv3/test/fixtures/valid/markdown-book'), join(temp, 'book'), { recursive: true })
+const fixtures = join(root, '../mmv3/test/fixtures/valid')
+cpSync(join(fixtures, 'markdown-book'), join(temp, 'book'), { recursive: true })
+cpSync(join(fixtures, 'macro-book'), join(temp, 'book/macro'), { recursive: true })      // 有設定檔的另一本書
 try {
   const { error, stderr } = spawnSync(process.env.CODE ?? 'code', [
     '--verbose',              // 等到結束才返回

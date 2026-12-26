@@ -4,7 +4,7 @@ import { diagnosticsByFile, findDefinition, lineLocator, visibleRange, type Chec
 import * as vscode from 'vscode'
 import { Gutter } from './gutter.ts'
 import { Preview } from './preview.ts'
-import { isFile, Project, toUri } from './project.ts'
+import { Project, toUri } from './project.ts'
 
 const SELECTOR: vscode.DocumentSelector = [{ scheme: 'file', language: 'mmv3' }, { scheme: 'file', pattern: '**/*.mmv3.md' }]
 
@@ -71,11 +71,11 @@ function showDiagnostics(collection: vscode.DiagnosticCollection, checks: Readon
 /** 顯示目前的檔案是從哪裡開始檢查的，以及整本書有幾個錯誤。 */
 function showStatus(status: vscode.StatusBarItem, project: Project, checks: ReadonlyMap<string, Check>): void {
   const uri = vscode.window.activeTextEditor?.document.uri
-  const check = uri && isFile(uri) ? checks.get(uri.path) : undefined
+  const check = uri?.scheme === 'file' ? checks.get(uri.path) : undefined
   if (!uri || !check) return status.hide()
-  const { entry, result: { ok, diagnostics: { length } } } = check
+  const { entry, settings, result: { ok, diagnostics: { length } } } = check
   status.text = `${ok ? '$(check)' : `$(error) ${length}`} ${entry.slice(entry.lastIndexOf('/') + 1)}`
-  status.tooltip = `mmv3：從 ${vscode.workspace.asRelativePath(toUri(entry))} 開始檢查，${ok ? '沒有錯誤' : `共 ${length} 個錯誤`}。按一下打開它`
+  status.tooltip = `mmv3：從 ${vscode.workspace.asRelativePath(toUri(entry))} 開始檢查，${settings === undefined ? '' : `使用 ${vscode.workspace.asRelativePath(toUri(settings))}，`}${ok ? '沒有錯誤' : `共 ${length} 個錯誤`}。按一下打開它`
   const missing = project.missingEntry(uri.path)
   if (missing !== undefined) {
     status.text += ' $(warning) 找不到設定的起點'

@@ -16,7 +16,8 @@
   ],
   "main": "./dist/extension.cjs",
   "activationEvents": [
-    "onLanguage:markdown"
+    "onLanguage:markdown",
+    "workspaceContains:**/book.settings.json"
   ],
   "contributes": {
     "languages": [
@@ -61,7 +62,7 @@
           "type": "string",
           "default": "",
           "scope": "resource",
-          "markdownDescription": "從哪個檔案開始檢查，相對於 workspace 資料夾，例如 `book.mmv3.md`。留空時自動尋找最外層的章節檔。這個起點沒有用到目前的檔案時，也會自動尋找。"
+          "markdownDescription": "從哪個檔案開始檢查，相對於 workspace 資料夾，例如 `book.mmv3.md`。建議改用 `book.settings.json`，有它的書不使用這個設定。留空時自動尋找最外層的章節檔。這個起點沒有用到目前的檔案時，也會自動尋找。"
         }
       }
     },
