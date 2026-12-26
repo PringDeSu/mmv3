@@ -153,9 +153,9 @@ const tests: Record<string, () => Promise<void>> = {
     // 說明文字裡的引用，連到其他檔案的定理
     assert.match(book, /<a href="ch2\/syl\.mmv3#L2"/)
 
-    // 由 macro 產生的定理
+    // 由 macro 產生的定理，和手寫的一樣有證明
     const derived = await render((await open('macro/ch1/inference.mmv3.md')).document)
-    assert.match(derived, /id="mmv3-a2i".*✓.*由 <code>inference<\/code> 從 .*<a href="\.\.\/base\.mmv3\.md#mmv3-ax-2"/s)
+    assert.match(derived, /id="mmv3-a2i".*✓.*id="mmv3-a2i:0".*id="mmv3-a2i:qed"/s)
   },
 
   async '跳到定義：證明、說明文字、include 的檔案'() {
