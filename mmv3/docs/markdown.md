@@ -60,15 +60,7 @@ theorem a1i() { ph } = imp ps ph: by {
 
 其他錯誤和 `.mmv3` 相同，位置都是在 Markdown 原檔中的位置。說明文字裡找不到的引用是 `UNKNOWN_STATEMENT`，term 的錯誤和證明裡的 term 相同。
 
-## 給編輯器和預覽使用
-
-`codeBlocks(path, source)` 回傳檔案裡的每個區塊，和檢查時使用的是同一份判斷。`range` 包含前後的 ` ``` `，`content` 是原始碼的位置。引用和清單裡的區塊，每一行各一段，不含前面的 `>` 或縮排。
-
-說明文字裡的 term 和引用在 `checkProject` 結果的 `inlines`。`text` 是排版後的內容，相同的 `text` 結果一定相同，所以排版時不需要位置就能找到對應的結果。
-
-排版時請用它們確認內容真的有檢查，不要只看排版程式的判斷。兩者對少見的寫法可能有不同的解讀。
-
-`syntaxTree(path, source)` 是整個檔案的語法樹，可以用來找出某個位置是什麼名稱。每個宣告的名稱在 `nameRange`。
+編輯器和預覽需要的 API 見 [api.md](api.md#給編輯器和預覽使用)。
 
 ## 限制
 

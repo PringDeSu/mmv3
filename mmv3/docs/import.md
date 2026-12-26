@@ -91,10 +91,4 @@ import "./lib/a1i.mmv3";
 | `DUPLICATE_NAME` | 名稱已在同一個或另一個檔案宣告 | 較晚處理的宣告 |
 | `UNKNOWN_TYPE`、`UNKNOWN_SYMBOL`、`UNKNOWN_STATEMENT` | 名稱不存在、還沒宣告、宣告有錯，或宣告在沒有 import 的檔案 | 使用的地方 |
 
-## 讀檔
-
-核心不碰硬碟。`checkProject(entry, read)` 的 `read` 由呼叫者提供，收到正規化後的路徑，讀不到時回傳 `undefined`：
-
-- **CLI** 從硬碟讀。
-- **Server** 只找請求的 `files`，不讀硬碟，否則別人可以藉 import 讀到 server 上的檔案。`files` 的 key 必須是正規化後的路徑，例如 `lib/base.mmv3`，不能寫成 `./lib/base.mmv3`。
-- `check(source)` 只檢查單一檔案（視為 `main.mmv3`），不能使用其他檔案。
+核心不碰硬碟，由呼叫它的程式決定怎麼讀檔，見 [api.md](api.md#讀檔)。

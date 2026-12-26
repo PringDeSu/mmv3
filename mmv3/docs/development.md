@@ -1,0 +1,141 @@
+# 開發文件：mmv3
+
+語言的規則見 [README 的文件列表](../README.md#文件)，這裡說明程式怎麼組成、修改時要注意什麼，以及四個 repo 的版本和依賴。
+
+## 四個 repo
+
+```text
+mmv3  ←  mmv3-view  ←  mmv3-vscode
+                    ←  mmv3-web
+```
+
+| Repo | 負責 | 開發文件 |
+|---|---|---|
+| `mmv3` | 語言的所有行為：語法、檢查、多個檔案、Markdown、LaTeX | 這份 |
+| `mmv3-view` | 把檢查結果變成卡片、尋找檢查的起點、跳到定義 | [development.md](../../mmv3-view/docs/development.md) |
+| `mmv3-vscode` | VS Code extension | [development.md](../../mmv3-vscode/docs/development.md) |
+| `mmv3-web` | 網頁版 | [development.md](../../mmv3-web/docs/development.md) |
+
+- 四個 repo 要放在同一個資料夾，因為它們用相對路徑互相連結。
+- 每個 repo 只做自己的事。下游需要不同的行為時，到上游修改，不要在下游繞過或重寫。
+
+## 檢查的流程
+
+```text
+原始碼 → markdown.ts → parse.ts → elaborate.ts → kernel/
+         找出區塊       語法樹      補上省略的內容   決定是否成立
+              └────── check.ts 決定檔案的順序和可見範圍 ──────┘
+```
+
+| 檔案 | 用途 |
+|---|---|
+| `kernel/` | 唯一決定定理是否成立的地方，規則見 [kernel.md](kernel.md) |
+| `syntax/mmv3.grammar` | Lezer 的文法。`parser.gen.ts` 由它產生，不要直接修改 |
+| `syntax/parse.ts` | 把語法樹轉成宣告（`Decl`），記下語法錯誤 |
+| `markdown.ts` | 找出 `.mmv3.md` 裡的區塊、term 和引用 |
+| `path.ts` | 處理 `include` 和 `import` 的路徑 |
+| `check.ts` | `checkProject`：展開章節、依 `import` 排序、決定每個檔案看得到什麼 |
+| `elaborate.ts`、`sentence.ts` | 把宣告轉成 kernel 的物件：尋找名稱、組成 term、補上 substitution、產生錯誤訊息 |
+| `latex.ts`、`json.ts` | 顯示用的輸出 |
+| `index.ts` | 對外的 API |
+| `cli.ts`、`server.ts` | 命令列和本機的 server。只有它們可以使用 Node 的 API |
+
+## 不能破壞的規則
+
+1. **只有 kernel 能決定定理是否成立。** Elaborator 可以猜錯或漏報，但所有定理都要經過 `addTheorem`。Kernel 不能 import 外面的檔案，由 `src/kernel/tsconfig.json` 檢查。
+2. **核心不依賴 Node 或 DOM。** 從 `index.ts` 用到的檔案都要能在瀏覽器執行，由 `tsconfig.core.json` 檢查。
+3. **任何內容都不會讓檢查 throw。** 寫到一半的檔案也要能檢查，問題放在 `diagnostics`。只有讀不到 `entry` 時會 throw。
+4. **一個錯誤只回報一次。** 由前面的錯誤引起的不回報。名稱有錯時要說明原因，例如宣告在後面，或沒有 import。
+5. **深度由使用者決定的地方不用遞迴**，例如括號、term 和 import，否則會 stack overflow。顯示 term 的程式有 symbol 數量的上限，所以可以遞迴。
+6. **Term 不能直接展開。** 相同的子樹共用同一個物件，展開後可能指數成長。
+7. **錯誤代號是對外的 API**，下游會用它判斷。訊息可以隨時修改。
+
+Node 直接執行 `.ts`，所以 import 要寫副檔名，也不能使用 `enum` 之類需要轉換的語法。
+
+## 開發
+
+```bash
+npm install
+npm run check        # 型別檢查 + 測試 + build
+npm run grammar      # 修改 mmv3.grammar 之後，重新產生 parser.gen.ts
+```
+
+在這個 repo 裡不需要 build，但其他 repo 使用的是 `dist/`。修改後沒有 build，其他 repo 看到的還是舊的行為。
+
+### 新增一種宣告或語法
+
+這個 repo：
+
+1. `mmv3.grammar`，再執行 `npm run grammar`。
+2. `parse.ts` 的 `Decl`、`elaborate.ts` 的 `#declare`。
+3. 結果有新的內容時：`Declaration`、`json.ts`、`index.ts`。
+4. 測試和語言的文件。新的錯誤代號要寫進文件。
+
+其他 repo 也要跟著改，否則不會上色或顯示：
+
+| Repo | 檔案 |
+|---|---|
+| `mmv3-view` | `definition.ts` 的 `USES` 和 `DECLARATIONS`，`card.ts` 怎麼顯示 |
+| `mmv3-vscode` | `syntaxes/mmv3.tmLanguage.json`。`proof` 和 `substitution` 的 `end` 也列出了宣告的關鍵字 |
+| `mmv3-web` | `language.ts` 的 `styleTags` 和 `DECLARATION` |
+
+### 測試
+
+`test/` 依 `src/` 的模組分類。`test/fixtures/` 是完整的範例，`valid/` 都要通過，`invalid/` 都不能通過。
+
+其他 repo 也會用到這些範例：mmv3-vscode 的測試和試用使用 `valid/`，mmv3-web 第一次開啟時的內容複製自 `valid/markdown-book/`，修改後要自己同步。
+
+### 效能
+
+檢查在呼叫者的 thread 直接執行。每個定理有兩行證明時，2 千個約 0.05 秒，2 萬個約 0.5 秒，`.mmv3` 和 `.mmv3.md` 差不多（2026 年 12 月測量）。
+
+## 版本和依賴
+
+每個 repo 有自己的版本，寫在 `package.json`，從 1.0.0 開始。只有修改過的 repo 需要增加版本，所以四個版本不一定相同。
+
+| 增加 | 什麼時候 |
+|---|---|
+| major（2.0.0） | 原本通過的檔案不再通過，或移除、改變了 API 或錯誤代號 |
+| minor（1.1.0） | 新增語法、API、錯誤代號或功能。新增保留字也算，雖然剛好用它當名稱的檔案要改名 |
+| patch（1.0.1） | 修正錯誤，不影響使用方式 |
+
+### 依賴怎麼寫
+
+| Repo | 需要 |
+|---|---|
+| `mmv3-view` | `mmv3` |
+| `mmv3-vscode`、`mmv3-web` | `mmv3`、`mmv3-view` |
+
+每個依賴寫在 `package.json` 的兩個地方：
+
+```json
+"engines": { "mmv3": "^1.0.0" },
+"dependencies": { "mmv3": "file:../mmv3" }
+```
+
+- `dependencies` 決定從哪裡安裝。`file:` 會連結到旁邊的資料夾，所以修改後不用重新安裝。
+- `engines` 是需要的版本。npm 不檢查 `file:` 的版本，所以由每個 repo 的 `test/dependencies.test.ts` 檢查，`npm test` 時會執行。
+- 不要把 `dependencies` 改成 `"^1.0.0"`：這些套件沒有發布，npm 會去公開的 registry 找同名的套件。
+- 也不要用 `peerDependencies`：之後執行 `npm install ../mmv3-view` 時，npm 會把 `mmv3` 的 `file:` 改掉。
+
+### 安裝全部
+
+```bash
+(cd mmv3 && npm install && npm run build)
+(cd mmv3-view && npm install)
+(cd mmv3-vscode && npm install)
+(cd mmv3-web && npm install)
+```
+
+順序不能改變，因為 `mmv3` 要先有 `dist/`。`mmv3-view` 不用 build。
+
+### 發布新版本
+
+依 `mmv3`、`mmv3-view`、`mmv3-vscode` 和 `mmv3-web` 的順序，對每個修改過的 repo：
+
+1. 用到上游新增的東西時，提高 `engines` 裡的版本，例如 `"mmv3": "^1.1.0"`。
+2. `npm version 1.1.0 --no-git-tag-version`，再執行 `npm install` 更新 `package-lock.json`。
+3. 執行所有檢查。`mmv3`、`mmv3-view` 和 `mmv3-vscode` 是 `npm run check`，`mmv3-web` 是 `npm test && npm run build && npm run lint`。
+4. Commit，合併到 `main`，加上 tag `v1.1.0`。
+
+`package-lock.json` 會記下當時旁邊的 repo 是哪個版本。要回到某個版本的 mmv3-vscode 時，切換到它的 tag，再依 lock 裡 `../mmv3` 和 `../mmv3-view` 的 `version` 切換另外兩個。
