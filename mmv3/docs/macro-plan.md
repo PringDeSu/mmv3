@@ -1,6 +1,6 @@
 # Macro 實作計劃
 
-狀態：這個 repo 的部分（第 1 到 4 步）已經完成，使用方式見 [macro.md](macro.md)。這份文件只留給開發時參考。
+狀態：四個 repo 的 9 個步驟都已經完成，還沒有發布 1.1.0。使用方式見 [macro.md](macro.md)，這份文件只留給開發時參考。
 
 其他 repo 的部分見 [mmv3-view](../../mmv3-view/docs/macro-plan.md)、[mmv3-vscode](../../mmv3-vscode/docs/macro-plan.md)、[mmv3-web](../../mmv3-web/docs/macro-plan.md)。
 

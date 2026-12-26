@@ -87,7 +87,7 @@ npm run grammar      # 修改 mmv3.grammar 之後，重新產生 parser.gen.ts
 
 `test/` 依 `src/` 的模組分類。`test/fixtures/` 是完整的範例，`valid/` 都要通過，`invalid/` 都不能通過。
 
-其他 repo 也會用到這些範例：mmv3-vscode 的測試和試用使用 `valid/`，mmv3-web 第一次開啟時的內容複製自 `valid/markdown-book/`，修改後要自己同步。
+其他 repo 也會用到這些範例：mmv3-vscode 的測試和試用使用 `valid/`，mmv3-web 第一次開啟時的內容複製自 `valid/macro-book/`，修改後要自己同步，它的測試會檢查兩邊相同。
 
 ### 效能
 
