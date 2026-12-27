@@ -41,4 +41,5 @@ import 'mmv3-ui/ui.css'                        // 包含 Bootstrap、mmv3-view �
 - `Preview` 要放在 class 是 `preview-pane` 的元素裡，它負責捲動。
 - `check` 是 `undefined` 代表還在檢查，畫面會保留上一次的內容。
 - `DeclarationList` 的 `action` 可以在每一列的最後面加上按鈕。
+- `Settings` 沒有 `lockCtrlW` 時不顯示鎖定 Ctrl+W 的選項，給不在瀏覽器裡的程式使用。
 - 換檔案時，`Editor` 和 `Preview` 要用 `key` 重新建立。

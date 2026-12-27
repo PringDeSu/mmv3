@@ -6,7 +6,7 @@ interface Props {
   language: string
   theme: string
   vimMode: boolean
-  lockCtrlW: boolean
+  lockCtrlW?: boolean           // 沒有時不顯示，例如不在瀏覽器裡，Ctrl+W 不會關閉分頁
   onLanguage: (language: string) => void
   onTheme: (theme: string) => void
   onVimMode: (enabled: boolean) => void
@@ -28,7 +28,7 @@ export default function Settings({ ref, language, theme, vimMode, lockCtrlW, onL
         <Select id="theme" title={text.theme} value={theme} onChange={onTheme}
           options={{ system: text.system, light: text.light, dark: text.dark }} />
         <Checkbox id="vim" title="Vim mode" checked={vimMode} onChange={onVimMode}>{text.vimHelp}</Checkbox>
-        {vimMode && (
+        {vimMode && lockCtrlW !== undefined && (
           <Checkbox id="lock-ctrl-w" title={text.lock} checked={lockCtrlW} onChange={onLockCtrlW}>
             <p className="mb-0">{text.lockHelp}</p>
             <p className="mb-0">{text.lockFullScreen}</p>
