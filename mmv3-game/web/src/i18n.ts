@@ -1,0 +1,188 @@
+import { LanguageContext } from 'mmv3-ui/text.ts'
+import type { Language } from 'mmv3-view'
+import { use } from 'react'
+
+// 遊戲的文字。編輯器、預覽、列表和設定的在 mmv3-ui 的 text.ts。核心和規則的錯誤訊息只有英文
+
+const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`
+
+export const en = {
+  title: 'mmv3 game',
+  settings: 'Settings',
+  cannotLock: 'This browser cannot lock Ctrl+W',
+
+  // 封面
+  tagline: 'Prove every theorem on the map',
+  continue: 'Continue',
+  newGame: 'New game',
+  goals: (count: number) => plural(count, 'goal'),
+  progress: (proved: number, total: number) => `${proved} of ${total} goals proved`,
+  start: 'Start',
+  dropHere: 'Drop the folder or ZIP of a book here, or of an exported game',
+  chooseFolder: 'Choose a folder',
+  chooseZip: 'Choose a ZIP',
+  reading: 'Reading…',
+  chooseBook: (count: number) => `There are ${count} books here. Choose one:`,
+  rename: 'Rename',
+  apply: 'OK',
+  noName: 'Enter a name',
+  export: 'Export as a ZIP',
+  remove: 'Delete',
+  removeGame: (name: string) => `Delete "${name}"?`,
+  removeHelp: 'Your proofs in this game will be deleted. This cannot be undone.',
+  isOpen: 'This game is open in another tab. Close it first.',
+  notStored: 'Games cannot be saved in this browser (out of space, or storage is not allowed)',
+  notRead: 'These files cannot be read',
+
+  // 匯入的問題
+  unreadableZip: 'This ZIP file cannot be read',
+  notText: (path: string) => `"${path}" is not a UTF-8 text file`,
+  noBook: 'There is no mmv3 book here',
+  brokenMap: 'This book has errors, so it cannot be used as a map',
+  missingInSave: (path: string) => `This game cannot be opened: "${path}" is missing`,
+  invalidSave: (path: string) => `This game cannot be opened: "${path}" is not valid`,
+  newerSave: 'This game was made by a newer version of mmv3-game',
+  brokenRecord: 'This game cannot be opened, because some of its proofs do not hold',
+  moreErrors: (count: number) => `… and ${count} more`,
+
+  // 遊戲
+  loading: 'Loading…',
+  toCover: 'Back to the cover',
+  missingGame: 'This game does not exist in this browser',
+  back: '← Back',
+  backTo: (path: string) => `Back to ${path}`,
+  notLocked: 'Ctrl+W is not locked. Click here to enter full screen',
+  notLockedHelp: 'Outside full screen, Ctrl+W closes the tab',
+  notSaved: 'The latest changes could not be saved in the browser (out of space, or storage is not allowed). They will be lost when you close the tab.',
+  openElsewhere: 'This game is open in another tab, so it can only be read here. You can continue here after closing that tab.',
+  quests: 'Goals',
+  chapter: 'Chapter',
+  proved: 'Proved',
+  notProved: 'Not proved yet',
+  noLongerHolds: 'No longer holds, because something it uses was replaced',
+  files: 'Files',
+  added: (count: number, total: number) => `${count} of ${total} theorems added`,
+  missingFile: (path: string) => `There is no file named "${path}" on the map`,
+  complete: 'Map complete!',
+  completeHelp: (count: number) => `You proved ${count === 1 ? 'the only goal' : `all ${count} goals`}.`,
+
+  // 編輯和提交
+  readOnly: 'Read-only',
+  submit: 'Submit',
+  submitHelp: 'Add the theorems that hold to the environment (Ctrl+Enter)',
+  nothingToSubmit: 'Nothing here can be added yet',
+  breaks: (count: number) => `Submit, even though ${count === 1 ? 'a theorem' : `${count} theorems`} will no longer hold?`,
+  breaksHelp: (names: string) => `These use something that you changed, so they have to be proved again:\n${names}`,
+  submitted: (names: string) => `Added: ${names}`,
+  restored: (names: string) => `Holds again: ${names}`,
+  newBlock: '+ mmv3 block',
+  preview: 'Preview',
+  checking: 'Checking…',
+  errors: (count: number) => plural(count, 'error'),
+  ready: (count: number) => `${count} can be submitted`,
+  unwritten: (count: number) => `${count} not written yet`,
+  allAdded: 'Everything here has been added',
+
+  // 每個宣告的狀態
+  basic: 'Part of the map',
+  accepted: 'Added',
+  readyToAdd: 'Holds. Submit to add it',
+  readyToReplace: 'Holds. Submit to replace the one added before',
+  notWritten: 'Not written yet',
+  provedElsewhere: 'Already added with another proof',
+  locked: (names: string) => `Locked. Prove these first: ${names}`,
+  waiting: 'Will no longer hold after submitting',
+  failed: 'Has errors',
+}
+
+export type Text = typeof en
+
+export const zh: Text = {
+  title: 'mmv3 game',
+  settings: '設定',
+  cannotLock: '這個瀏覽器無法鎖定 Ctrl+W',
+
+  tagline: '證明地圖上的每一個定理',
+  continue: '繼續',
+  newGame: '新遊戲',
+  goals: (count) => `${count} 個目標`,
+  progress: (proved, total) => `${total} 個目標，已證明 ${proved} 個`,
+  start: '開始',
+  dropHere: '把一本書的資料夾或 ZIP 拖到這裡，匯出的存檔也可以',
+  chooseFolder: '選擇資料夾',
+  chooseZip: '選擇 ZIP',
+  reading: '讀取中…',
+  chooseBook: (count) => `裡面有 ${count} 本書，選一本：`,
+  rename: '改名',
+  apply: '確定',
+  noName: '請輸入名稱',
+  export: '匯出成 ZIP',
+  remove: '刪除',
+  removeGame: (name) => `刪除「${name}」？`,
+  removeHelp: '這份存檔裡的證明都會刪除，無法復原。',
+  isOpen: '這份存檔正在另一個分頁打開，請先關閉它。',
+  notStored: '無法存進瀏覽器（空間不足，或瀏覽器不允許儲存）',
+  notRead: '無法讀取這些檔案',
+
+  unreadableZip: '無法讀取這個 ZIP 檔',
+  notText: (path) => `「${path}」不是 UTF-8 文字檔`,
+  noBook: '這裡沒有 mmv3 的書',
+  brokenMap: '這本書有錯，不能當作地圖',
+  missingInSave: (path) => `無法打開這份存檔：缺少「${path}」`,
+  invalidSave: (path) => `無法打開這份存檔：「${path}」的內容不正確`,
+  newerSave: '這份存檔來自比較新的 mmv3-game',
+  brokenRecord: '無法打開這份存檔，因為有些證明不成立',
+  moreErrors: (count) => `……還有 ${count} 個`,
+
+  loading: '載入中…',
+  toCover: '回到封面',
+  missingGame: '這個瀏覽器裡沒有這份存檔',
+  back: '← 返回',
+  backTo: (path) => `回到 ${path}`,
+  notLocked: 'Ctrl+W 還沒鎖定，按這裡進入全螢幕',
+  notLockedHelp: '不在全螢幕時，Ctrl+W 會關閉分頁',
+  notSaved: '最新的修改存不進瀏覽器（空間不足，或瀏覽器不允許儲存），關閉分頁後會消失。',
+  openElsewhere: '這份存檔正在另一個分頁打開，所以這裡只能閱讀。關閉那個分頁後，就能在這裡繼續。',
+  quests: '目標',
+  chapter: '章節',
+  proved: '已證明',
+  notProved: '還沒證明',
+  noLongerHolds: '不再成立，因為它用到的宣告換掉了',
+  files: '檔案',
+  added: (count, total) => `${total} 個定理，已加入 ${count} 個`,
+  missingFile: (path) => `地圖裡沒有「${path}」這個檔案`,
+  complete: '地圖完成！',
+  completeHelp: (count) => `你證明了全部 ${count} 個目標。`,
+
+  readOnly: '唯讀',
+  submit: '提交',
+  submitHelp: '把成立的定理加入 environment（Ctrl+Enter）',
+  nothingToSubmit: '還沒有可以加入的定理',
+  breaks: (count) => `有 ${count} 個宣告會不再成立，仍然要提交嗎？`,
+  breaksHelp: (names) => `它們用到你修改的宣告，要重新證明：\n${names}`,
+  submitted: (names) => `已加入 ${names}`,
+  restored: (names) => `恢復成立 ${names}`,
+  newBlock: '+ mmv3 區塊',
+  preview: '預覽',
+  checking: '檢查中…',
+  errors: (count) => `${count} 個錯誤`,
+  ready: (count) => `${count} 個可以提交`,
+  unwritten: (count) => `${count} 個還沒寫`,
+  allAdded: '這裡的都已經加入了',
+
+  basic: '地圖原本就有的',
+  accepted: '已加入',
+  readyToAdd: '成立，可以提交',
+  readyToReplace: '成立，提交後會換掉之前加入的',
+  notWritten: '還沒寫',
+  provedElsewhere: '已經用別的證明加入了',
+  locked: (names) => `鎖住，要先證明 ${names}`,
+  waiting: '提交後會不再成立',
+  failed: '有錯',
+}
+
+export const texts: Record<Language, Text> = { en, zh }
+
+export function useText(): Text {
+  return texts[use(LanguageContext)]
+}

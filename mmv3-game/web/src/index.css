@@ -1,0 +1,288 @@
+/* 封面 */
+
+.cover {
+  position: relative;
+  min-height: 100vh;
+  overflow: hidden;
+}
+
+.cover-main {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 6vh 1rem 4rem;
+}
+
+.cover-title,
+.game-title {
+  font-family: KaTeX_Main, serif;
+}
+
+.cover-title {
+  font-size: clamp(3rem, 8vw, 5rem);
+}
+
+.cover-card {
+  width: min(36rem, 100%);
+  border: var(--bs-border-width) solid var(--bs-border-color);
+  border-radius: var(--bs-border-radius-lg);
+  background: var(--bs-body-bg);
+  box-shadow: var(--bs-box-shadow);
+}
+
+/* 斜的，所以要比畫面大，四個角才不會空著 */
+.formulas {
+  position: absolute;
+  inset: -20% -10%;
+  z-index: -1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow: hidden;
+  opacity: 0.07;
+  rotate: -8deg;
+  user-select: none;
+}
+
+.formulas > div {
+  display: flex;
+  gap: 4rem;
+  font-size: 1.5rem;
+  white-space: nowrap;
+}
+
+.formulas > div:nth-child(even) {
+  margin-left: -6rem;
+}
+
+/* 只要輪廓，不要公式原本的顏色 */
+.formulas .tex [style*="--color"] {
+  color: inherit;
+}
+
+.game-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.book-list {
+  max-height: 16rem;
+  overflow: auto;
+}
+
+.game-row {
+  display: flex;
+  align-items: center;
+  padding: 0.25rem 0.5rem;
+  border-radius: var(--bs-border-radius);
+}
+
+.game-list .game-row:hover {
+  background: var(--bs-tertiary-bg);
+}
+
+.game-open {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+  padding: 0.375rem 0;
+  color: inherit;
+  text-decoration: none;
+}
+
+.game-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.game-action {
+  padding: 0 0.375rem;
+  border: 0;
+  background: none;
+  color: var(--bs-secondary-color);
+}
+
+.game-open + .game-action {
+  margin-left: 0.5rem;
+}
+
+.game-action:hover {
+  color: var(--bs-emphasis-color);
+}
+
+.drop-area {
+  margin-top: 0.75rem;
+  padding: 1.25rem 1rem;
+  border: 2px dashed var(--bs-border-color);
+  border-radius: var(--bs-border-radius);
+  color: var(--bs-secondary-color);
+  text-align: center;
+}
+
+.drop-area.over {
+  border-color: var(--bs-primary);
+  background: var(--bs-primary-bg-subtle);
+}
+
+.problem-list {
+  max-height: 16rem;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  overflow: auto;
+  font-family: var(--bs-font-monospace);
+  font-size: 0.8125rem;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+.progress {
+  width: 8rem;
+  height: 0.5rem;
+}
+
+/* 數字的寬度固定，每一列的長條才會對齊 */
+.progress-count {
+  min-width: 3.5rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 遊戲 */
+
+.game-title {
+  margin: 0;
+  font-size: 1.375rem;
+  white-space: nowrap;
+}
+
+.game-title a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.quests {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem 1rem;
+}
+
+.quests .form-select {
+  flex-shrink: 0;
+  width: auto;
+  max-width: 24rem;
+}
+
+.quest-list {
+  display: flex;
+  gap: 0.375rem;
+  margin: 0;
+  padding: 0.125rem 0;
+  overflow-x: auto;
+  list-style: none;
+  scrollbar-width: thin;
+}
+
+.quest {
+  padding: 0.125rem 0.625rem;
+  border: var(--bs-border-width) solid var(--bs-border-color);
+  border-radius: 1rem;
+  background: none;
+  color: var(--bs-body-color);
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+
+.quest.proved {
+  border-color: var(--bs-success-border-subtle);
+  background: var(--bs-success-bg-subtle);
+  color: var(--bs-success-text-emphasis);
+}
+
+.quest.waiting {
+  border-color: var(--bs-danger-border-subtle);
+  background: var(--bs-danger-bg-subtle);
+  color: var(--bs-danger-text-emphasis);
+}
+
+.quest:hover,
+.quest.active {
+  border-color: var(--bs-primary);
+}
+
+.sidebar {
+  width: 16rem;
+  flex-shrink: 0;
+}
+
+/* 編輯器和右邊平分剩下的寬度 */
+.pane {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.contents {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.contents .contents {
+  padding-left: 1rem;
+}
+
+.contents summary {
+  display: flex;
+  align-items: center;
+  list-style: none;
+}
+
+.contents summary::before {
+  content: "▸";
+  width: 1rem;
+  color: var(--bs-secondary-color);
+  cursor: pointer;
+}
+
+.contents details[open] > summary::before {
+  content: "▾";
+}
+
+.contents-item {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  width: 100%;
+  min-width: 0;
+  padding: 0.125rem 0.375rem;
+  border: 0;
+  border-radius: var(--bs-border-radius-sm);
+  background: none;
+  color: inherit;
+  text-align: left;
+}
+
+.contents-item:hover {
+  background: var(--bs-tertiary-bg);
+}
+
+.contents-item.active {
+  background: var(--bs-primary-bg-subtle);
+}
+
+.contents summary .contents-title {
+  font-weight: 600;
+}
+
+.contents-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

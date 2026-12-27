@@ -1,0 +1,9 @@
+// 三段論：只用到第 1 章的定理，不需要寫 import
+theorem syl() { imp ph ps, imp ps ch } = imp ph ch: by {
+  0: a1i[ps: ph] !1;
+  1: a2i @0;
+  qed: ax-mp !0 @1;
+}
+
+// 有了 syl，就能產生帶有前提的形式：{ imp ph ps } = imp ph (imp ch ps)
+derive a1d = deduction ax-1;

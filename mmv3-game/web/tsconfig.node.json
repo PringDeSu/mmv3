@@ -1,0 +1,10 @@
+{
+  /* 在 Node 執行的部分。測試會載入 web/src，所以也要有 DOM 的型別 */
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "types": ["node"]
+  },
+  "include": ["vite.config.ts", "test"]
+}
