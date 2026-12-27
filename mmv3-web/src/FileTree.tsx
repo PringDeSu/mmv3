@@ -1,5 +1,6 @@
 import { isBookSettings } from 'mmv3'
-import { isInside, splitExtension, type Folder } from './files.ts'
+import { splitExtension } from 'mmv3-ui/path.ts'
+import { isInside, type Folder } from './files.ts'
 import { useText } from './i18n.ts'
 
 interface Props {

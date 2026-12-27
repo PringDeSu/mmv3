@@ -1,20 +1,22 @@
+import DeclarationList from 'mmv3-ui/DeclarationList.tsx'
+import Editor, { type EditorHandle } from 'mmv3-ui/Editor.tsx'
+import { lockKeyboard, useKeyboardLock } from 'mmv3-ui/keyboardLock.ts'
+import { anchorPosition, resolveLink } from 'mmv3-ui/markdown.ts'
+import MessageBox, { type Message } from 'mmv3-ui/MessageBox.tsx'
+import { isMarkdown } from 'mmv3-ui/path.ts'
+import Preview from 'mmv3-ui/Preview.tsx'
+import Settings from 'mmv3-ui/Settings.tsx'
+import { LanguageContext, useLanguage } from 'mmv3-ui/text.ts'
+import { useDarkMode } from 'mmv3-ui/theme.ts'
 import { findDefinition, type Check } from 'mmv3-view'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useCheck } from './check.ts'
-import DeclarationList from './DeclarationList.tsx'
-import Editor, { type EditorHandle } from './Editor.tsx'
 import {
-  createFile, deleteFiles, FileError, isInside, isMarkdown, mergeFiles, moveFiles, movePath, setStart, SETTINGS, startOf, toFilePath, toFolderPath, toNewPath, toTree,
+  createFile, deleteFiles, FileError, isInside, mergeFiles, moveFiles, movePath, setStart, SETTINGS, startOf, toFilePath, toFolderPath, toNewPath, toTree,
 } from './files.ts'
 import FileTree from './FileTree.tsx'
-import { TextContext, useLanguage, useText } from './i18n.ts'
-import { lockKeyboard, useKeyboardLock } from './keyboardLock.ts'
-import { anchorPosition, resolveLink } from './markdown.ts'
-import MessageBox, { type Message } from './MessageBox.tsx'
-import Preview from './Preview.tsx'
-import Settings from './Settings.tsx'
+import { texts, useText } from './i18n.ts'
 import { updateProject, useProject, useSetting } from './store.ts'
-import { useDarkMode } from './theme.ts'
 import { fromZip, toZip } from './zip.ts'
 
 /** 打開一個檔案時，編輯器的游標要停在哪裡。預覽會跟著捲動。 */
@@ -32,12 +34,14 @@ export default function App() {
   const cursor = useRef(0)
   const [line, setLine] = useState<number>()                  // 游標在第幾行。剛打開檔案，還不知道時是 undefined
   const editor = useRef<EditorHandle>(null)
-  const [language, setLanguage] = useSetting('language', 'en')
-  const text = useLanguage(language)
+  const [languageSetting, setLanguage] = useSetting('language', 'en')
+  const language = useLanguage(languageSetting)
+  const text = texts[language]
   const [theme, setTheme] = useSetting('theme', 'system')
   const dark = useDarkMode(theme)
   const [vim, setVim] = useSetting('vim', '1')
   const [lockCtrlW, setLockCtrlW] = useSetting('lock-ctrl-w', '0')
+  const [list, setList] = useSetting('list', '1')
   const zipInput = useRef<HTMLInputElement>(null)
   const settings = useRef<HTMLDialogElement>(null)
   const [message, setMessage] = useState<Message>()
@@ -117,16 +121,26 @@ export default function App() {
     [open],
   )
 
+  /** 使用者可以修正時，讓 MessageBox 顯示原因。 */
+  const explain = (run: (input: string) => void) => (input: string) => {
+    try {
+      run(input)
+    } catch (error) {
+      if (!(error instanceof FileError)) throw error
+      return error.describe(text)
+    }
+  }
+
   const create = (folder: string) => setMessage({
     title: text.newFile,
     help: text.newFileHelp,
     path: folder && `${folder}/`,
     accept: text.create,
-    onAccept: (input) => {
+    onAccept: explain((input) => {
       const path = toFilePath(input)
       updateProject(({ files }) => ({ files: createFile(files, path) }))
       show({ path })
-    },
+    }),
   })
 
   const rename = (from: string, isFolder: boolean) => setMessage({
@@ -134,11 +148,11 @@ export default function App() {
     help: text.renameHelp,
     path: from,
     accept: text.apply,
-    onAccept: (input) => {
+    onAccept: explain((input) => {
       const to = isFolder ? toFolderPath(input) : toNewPath(from, input)
       updateProject(({ files, start }) => ({ files: moveFiles(files, from, to), start: start && movePath(start, from, to) }))
       show({ path: movePath(open, from, to) })
-    },
+    }),
   })
 
   const remove = (target: string, isFolder: boolean) => {
@@ -198,7 +212,7 @@ export default function App() {
   }
 
   return (
-    <TextContext value={text}>
+    <LanguageContext value={language}>
       <div className="vh-100 d-flex flex-column">
         <header className="d-flex align-items-center gap-2 px-3 py-2 border-bottom">
           <h1 className="h5 mb-0">mmv3 playground</h1>
@@ -220,7 +234,7 @@ export default function App() {
             target.value = ''   // 才能再選一次同一個檔案
           }} />
         </header>
-        <Settings ref={settings} language={language} theme={theme} vimMode={vim === '1'} lockCtrlW={lockCtrlW === '1'}
+        <Settings ref={settings} language={languageSetting} theme={theme} vimMode={vim === '1'} lockCtrlW={lockCtrlW === '1'}
           onLanguage={setLanguage}
           onTheme={setTheme}
           onVimMode={(enabled) => setVim(enabled ? '1' : '0')}
@@ -273,12 +287,13 @@ export default function App() {
               <section className="preview-pane p-3" aria-label={text.preview}>
                 <Preview key={current} check={check} path={current} line={line} dark={dark} onOpen={openLink} />
               </section>
-              <DeclarationList check={check} file={current} onOpen={(path, cursor) => jump({ path, cursor })} />
+              <DeclarationList check={check} file={current} isOpen={list === '1'} onToggle={(isOpen) => setList(isOpen ? '1' : '0')}
+                onOpen={(path, cursor) => jump({ path, cursor })} />
             </div>
           )}
         </div>
       </div>
-    </TextContext>
+    </LanguageContext>
   )
 }
 

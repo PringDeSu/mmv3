@@ -1,4 +1,5 @@
 import { bookEntry, isBookSettings, normalizePath } from 'mmv3'
+import { compareNames, splitExtension } from 'mmv3-ui/path.ts'
 import { isSource, relativePath } from 'mmv3-view'
 import { en, type Text } from './i18n.ts'
 
@@ -13,9 +14,6 @@ export class FileError extends Error {
     this.describe = describe
   }
 }
-
-/** 名稱的順序，例如 ch10 排在 ch2 後面。 */
-export const compareNames = new Intl.Collator('en', { numeric: true }).compare
 
 export function toFolderPath(input: string): string {
   const path = normalizePath(input.trim())
@@ -43,16 +41,6 @@ export function toNewPath(from: string, input: string): string {
   // 改名後就不是設定檔了，只能移動到其他資料夾
   if (isBookSettings(from) && !isBookSettings(path)) throw new FileError((text) => text.settingsName)
   return path
-}
-
-/** 分成名稱和副檔名（.mmv3 或 .mmv3.md）。 */
-export function splitExtension(path: string): [name: string, extension: string] {
-  const [extension] = /\.mmv3(\.md)?$/.exec(path) ?? ['']
-  return [path.slice(0, path.length - extension.length), extension]
-}
-
-export function isMarkdown(path: string): boolean {
-  return splitExtension(path)[1] === '.mmv3.md'
 }
 
 /** target 是檔案時只有它自己，是資料夾時包含裡面的所有檔案。 */

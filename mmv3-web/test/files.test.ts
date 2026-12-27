@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { zipSync } from 'fflate'
-import { createFile, deleteFiles, FileError, mergeFiles, moveFiles, setStart, SETTINGS, splitExtension, startOf, toFilePath, toFolderPath, toNewPath, toTree, type Files } from '../src/files.ts'
+import { createFile, deleteFiles, FileError, mergeFiles, moveFiles, setStart, SETTINGS, startOf, toFilePath, toFolderPath, toNewPath, toTree, type Files } from '../src/files.ts'
 import { fromZip, toZip } from '../src/zip.ts'
 
 const files: Files = new Map([['book.mmv3', 'b'], ['ch1/a.mmv3', '1'], ['ch1/x/b.mmv3', '2'], ['ch10.mmv3', '3']])
@@ -23,10 +23,6 @@ test('設定檔不用補上副檔名，只能移動', () => {
   assert.equal(toNewPath('book.settings.json', 'logic/book.settings.json'), 'logic/book.settings.json')
   for (const input of ['a', 'a.mmv3', 'logic/', 'logic/settings.json']) rejects(() => toNewPath('book.settings.json', input))
   assert.deepEqual([toNewPath('a.mmv3', 'b'), toNewPath('a.mmv3.md', 'b'), toNewPath('a.mmv3', 'b.mmv3.md')], ['b.mmv3', 'b.mmv3.md', 'b.mmv3.md'])
-})
-
-test('分開名稱和副檔名', () => {
-  assert.deepEqual(['ch1/a.mmv3', 'ch1/a.mmv3.md', 'a.md'].map(splitExtension), [['ch1/a', '.mmv3'], ['ch1/a', '.mmv3.md'], ['a.md', '']])
 })
 
 test('新增檔案不會覆蓋既有的檔案', () => {

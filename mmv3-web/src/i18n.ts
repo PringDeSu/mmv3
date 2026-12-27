@@ -1,13 +1,12 @@
+import { LanguageContext } from 'mmv3-ui/text.ts'
 import type { Language } from 'mmv3-view'
-import { createContext, use, useLayoutEffect, useSyncExternalStore } from 'react'
+import { use } from 'react'
 
-// 介面的文字。卡片裡的文字在 mmv3-view 的 messages.ts，核心的錯誤訊息只有英文
+// 這裡的介面的文字。編輯器、預覽、列表和設定的在 mmv3-ui 的 text.ts
 
 const files = (count: number) => `${count} ${count === 1 ? 'file' : 'files'}`
 
 export const en = {
-  language: 'en' as Language,
-
   // 標題列
   back: '← Back',
   backTo: (path: string) => `Back to ${path}`,
@@ -62,43 +61,15 @@ export const en = {
   errors: (total: number, here: number) => `${total} ${total === 1 ? 'error' : 'errors'}, ${here} in this file`,
   checkedFrom: (path: string) => `Checked from ${path}`,
   unusedEntry: (path: string) => ` (the entry file ${path} does not use this file)`,
-  passed: 'Passed',
-  failed: 'Failed',
-
-  // 列表
-  declarations: 'Visible declarations',
-  search: 'Search names by prefix',
-  found: (count: number) => `${count} found`,
-  collapse: 'Collapse the list',
-  expand: 'Expand the list',
-  nothingVisible: 'No declarations are visible from this file',
-  noMatch: (prefix: string) => `No names start with "${prefix}"`,
-  showMore: (count: number) => `Show more (${count} left)`,
-  incomplete: 'Incomplete or wrong. The reason is marked in the code',
-  distinct: 'Distinct: ',
 
   // 設定
   settings: 'Settings',
-  languageLabel: 'Language',
-  theme: 'Theme',
-  system: 'System',
-  light: 'Light',
-  dark: 'Dark',
-  vimHelp: 'Edit with the keys of Vim.',
-  lock: 'Vim: lock Ctrl+W',
-  lockHelp: 'In insert mode, Ctrl+W deletes back to the previous space, as in a terminal, and does not close the tab.',
-  lockFullScreen: 'Browsers only allow this in full screen, so turning it on enters full screen. Hold Esc or turn it off to leave.',
   cannotLock: 'This browser cannot lock Ctrl+W',
-
-  cancel: 'Cancel',
-  close: 'Close',
 }
 
 export type Text = typeof en
 
 export const zh: Text = {
-  language: 'zh',
-
   back: '← 返回',
   backTo: (path) => `回到 ${path}`,
   notLocked: 'Ctrl+W 還沒鎖定，按這裡進入全螢幕',
@@ -149,53 +120,13 @@ export const zh: Text = {
   errors: (total, here) => `${total} 個錯誤，這個檔案有 ${here} 個`,
   checkedFrom: (path) => `從 ${path} 開始檢查`,
   unusedEntry: (path) => `（起點 ${path} 沒有用到這個檔案）`,
-  passed: '通過',
-  failed: '沒有通過',
-
-  declarations: '看得到的宣告',
-  search: '搜尋名稱的開頭',
-  found: (count) => `${count} 個`,
-  collapse: '收合列表',
-  expand: '展開列表',
-  nothingVisible: '這個檔案看不到任何宣告',
-  noMatch: (prefix) => `沒有以「${prefix}」開頭的名稱`,
-  showMore: (count) => `顯示更多（還有 ${count} 個）`,
-  incomplete: '還沒寫完或有錯，原因標在程式碼上',
-  distinct: '必須相異：',
 
   settings: '設定',
-  languageLabel: '語言（Language）',
-  theme: '主題',
-  system: '跟隨系統',
-  light: '淺色',
-  dark: '深色',
-  vimHelp: '用 Vim 的按鍵編輯。',
-  lock: 'Vim：鎖定 Ctrl+W',
-  lockHelp: '在 insert mode 往回刪到空白為止，和 terminal 一樣，不會關閉分頁。',
-  lockFullScreen: '瀏覽器只允許在全螢幕時這樣做，所以開啟後會進入全螢幕。長按 Esc 或取消勾選就會離開。',
   cannotLock: '這個瀏覽器無法鎖定 Ctrl+W',
-
-  cancel: '取消',
-  close: '關閉',
 }
 
-export const TextContext = createContext(en)
+export const texts: Record<Language, Text> = { en, zh }
 
 export function useText(): Text {
-  return use(TextContext)
-}
-
-/** 依設定選擇語言。setting 是 "zh"、"system"，其他值都是英文。 */
-export function useLanguage(setting: string): Text {
-  const browser = useSyncExternalStore(subscribe, () => navigator.language)
-  const text = setting === 'zh' || (setting === 'system' && /^zh\b/i.test(browser)) ? zh : en
-  useLayoutEffect(() => {
-    document.documentElement.lang = text === zh ? 'zh-Hant' : 'en'
-  }, [text])
-  return text
-}
-
-function subscribe(listener: () => void): () => void {
-  window.addEventListener('languagechange', listener)
-  return () => window.removeEventListener('languagechange', listener)
+  return texts[use(LanguageContext)]
 }
