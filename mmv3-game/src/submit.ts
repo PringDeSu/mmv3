@@ -1,6 +1,6 @@
 import { check, checkBook, syntaxTree, type CheckResult, type Declaration, type Diagnostic, type Range } from 'mmv3'
 import { PLAYER_PREFIX, type GameMap, type MapTheorem } from './map.ts'
-import { blank, isSameSource, isUnwritten, proofRange, toPlain } from './source.ts'
+import { blankRange, contains, isSameSource, isUnwritten, proofRange, toPlain } from './source.ts'
 import { compareStatement } from './statement.ts'
 
 // 決定玩家的宣告能不能進入 environment，規則見 docs/plan.md 的「玩家的宣告」和「提交」
@@ -19,6 +19,7 @@ const SETTINGS = 'book.settings.json'
 const BOOK = 'book.mmv3'
 const BASE = 'base.mmv3'
 export const ACCEPTED = 'accepted.mmv3'
+export const PENDING = 'pending.mmv3'
 
 export function bookFiles(map: GameMap, accepted: readonly Entry[], drafts: Iterable<readonly [path: string, source: string]> = []): Map<string, string> {
   const parts = new Map([[BASE, map.base], [ACCEPTED, joinSources(accepted)], ...drafts])
@@ -43,6 +44,22 @@ export interface Locked {
   needs: string[]
 }
 
+/** 草稿裡一個宣告的結果。 */
+export interface Verdict {
+  name: string | undefined    // 語法有錯時可能沒有
+  range: Range
+  state:
+    | { kind: 'basic' }                               // 和地圖的 type、symbol 或 axiom 相同，不用提交
+    | { kind: 'accepted' }                            // 和 environment 裡的相同
+    | { kind: 'ready'; replaces: boolean }            // 可以加入。replaces 代表換掉原本的
+    | { kind: 'unwritten' }                           // 還沒寫證明
+    | { kind: 'proved' }                              // 已經用別的證明加入了。這裡是空的，或是地圖附的，不會換掉它
+    | { kind: 'locked'; needs: readonly string[] }    // 地圖附的證明，要先證明 needs
+    | { kind: 'waiting' }                             // 已經加入，但是這次的替換會讓它不再成立
+    | { kind: 'failed' }
+    | { kind: 'forbidden' }                           // 違反規則，內容有沒有錯都不重要。也可能是打錯字留下的碎片
+}
+
 export interface Acceptance {
   accepted: Entry[]           // 新的 environment
   added: string[]             // 新接受的，依接受的順序
@@ -51,6 +68,8 @@ export interface Acceptance {
   skipped: string[]           // 內容和已接受的完全相同
   unwritten: string[]         // 還沒開始寫證明
   locked: Locked[]
+  /** 每個宣告的結果，依位置。語法有錯的宣告，範圍可能包含別的宣告。 */
+  verdicts: Verdict[]
   diagnostics: Diagnostic[]   // 沒有接受的原因，位置是在 source 裡的位置
   /** unwritten 和 locked 原本的錯誤。玩家沒有做錯，但是存檔裡不能有。 */
   quiet: Diagnostic[]
@@ -62,7 +81,7 @@ type Problem = Omit<Diagnostic, 'file'>
 export function accept(map: GameMap, accepted: readonly Entry[], path: string, source: string): Acceptance {
   const { draft: whole, diagnostics: links } = toDraft(path, source)
   const known = new Map(accepted.map((entry) => [entry.name, entry]))
-  const { draft, skipped, changes } = dropKnown(map, known, whole)
+  const { draft, skipped, changes, verdicts } = dropKnown(map, known, whole)
 
   // 替換的宣告沒通過時，原本的要留著，所以拿掉它再重新開始
   const refused: Diagnostic[] = []
@@ -70,18 +89,22 @@ export function accept(map: GameMap, accepted: readonly Entry[], path: string, s
   for (;;) {
     const attempt = tryDraft(map, accepted, path, left, changes)
     if (attempt.refused) {
-      refused.push(...attempt.refused.diagnostics)
-      left = blankRange(left, attempt.refused.range)
-      changes.splice(changes.findIndex(({ range }) => range === attempt.refused!.range), 1)
+      const { verdict, diagnostics } = attempt.refused
+      refused.push(...diagnostics)
+      verdicts.push(verdict)
+      left = blankRange(left, verdict.range)
+      changes.splice(changes.findIndex(({ range }) => range === verdict.range), 1)
       continue
     }
-    const { entries, ...result } = attempt
+    const { entries, ranges, ...result } = attempt
+    const ready = [...ranges].map(([name, range]): Verdict => ({ name, range, state: { kind: 'ready', replaces: known.has(name) } }))
     return {
       ...result,
       accepted: entries,
       added: result.added.filter((name) => !known.has(name)),
       replaced: result.added.filter((name) => known.has(name)),
       skipped,
+      verdicts: [...verdicts, ...ready, ...result.verdicts].sort((a, b) => a.range.from - b.range.from),
       diagnostics: [...links, ...refused, ...result.diagnostics].sort((a, b) => a.range.from - b.range.from),
     }
   }
@@ -105,26 +128,31 @@ interface Change {
 }
 
 /** 拿掉不用處理的宣告，它們的內容都已經在 environment 裡。剩下的同名宣告就是要替換的。 */
-function dropKnown(map: GameMap, known: ReadonlyMap<string, Entry>, draft: string): { draft: string; skipped: string[]; changes: Change[] } {
+function dropKnown(map: GameMap, known: ReadonlyMap<string, Entry>, draft: string): { draft: string; skipped: string[]; changes: Change[]; verdicts: Verdict[] } {
   const skipped: string[] = []
   const changes = new Map<string, Change>()
-  const dropped: Range[] = []
+  const verdicts: Verdict[] = []
   for (const { name, kind, range } of check(draft).declarations) {
     if (name === undefined) continue
     const text = draft.slice(range.from, range.to)
     const entry = known.get(name)
     if (map.basics.some((basic) => basic.name === name && basic.kind === kind && isSameSource(basic.source, text))) {
-      dropped.push(range)
+      verdicts.push({ name, range, state: { kind: 'basic' } })
     } else if (entry) {
       // 已經證明的定理，不會因為檔案裡還是空的，或是地圖附的證明，就換掉玩家的
-      const isSame = isSameSource(entry.source, text) || isGiven(map.theorems.get(name), text)
-      if (isSame) skipped.push(name)
-      if (isSame || isUnwritten(text)) dropped.push(range)
+      const isSame = isSameSource(entry.source, text)
+      const given = isGiven(map.theorems.get(name), text)
+      if (isSame || given) skipped.push(name)
+      if (isSame || given || isUnwritten(text)) verdicts.push({ name, range, state: { kind: isSame ? 'accepted' : 'proved' } })
       else if (entry.kind === kind && !changes.has(name)) changes.set(name, { name, range })
     }
   }
   // 同一份草稿裡有原本的，又有不同的，就是重複宣告，不是替換
-  return { draft: dropped.reduce(blankRange, draft), skipped, changes: [...changes.values()].filter(({ name }) => !skipped.includes(name)) }
+  return {
+    draft: verdicts.map(({ range }) => range).reduce(blankRange, draft),
+    skipped, verdicts,
+    changes: [...changes.values()].filter(({ name }) => !skipped.includes(name)),
+  }
 }
 
 /** 草稿的一段，後面接著依賴 change 的宣告。最後一段沒有 change。 */
@@ -176,9 +204,10 @@ function usedNames(map: GameMap, { name, source, given }: Entry, theorems: Reado
   return names
 }
 
-type Attempt = Pick<Acceptance, 'added' | 'waiting' | 'unwritten' | 'locked' | 'diagnostics' | 'quiet'> & { entries: Entry[]; refused?: undefined }
+/** ranges 是接受的宣告在草稿裡的位置，verdicts 是其他的。 */
+type Attempt = Pick<Acceptance, 'added' | 'waiting' | 'unwritten' | 'locked' | 'verdicts' | 'diagnostics' | 'quiet'> & { entries: Entry[]; ranges: Map<string, Range>; refused?: undefined }
 interface RefusedChange {
-  refused: { range: Range; diagnostics: Diagnostic[] }
+  refused: { verdict: Verdict; diagnostics: Diagnostic[] }
 }
 
 /** changes 裡的宣告有任何一個沒通過時，只回傳第一個，因為後面的可能是由它引起的。 */
@@ -189,6 +218,7 @@ function tryDraft(map: GameMap, accepted: readonly Entry[], path: string, draft:
   const quiet: Diagnostic[] = []
   const unwritten: string[] = []
   const locked: Locked[] = []
+  const verdicts: Verdict[] = []
   const waiting: Entry[] = []
   const rejected = new Set<string>()
   const dependsOn = new Map(sections.flatMap(({ dependents, change }) => dependents.map(({ name }) => [name, change!.name] as const)))
@@ -216,6 +246,7 @@ function tryDraft(map: GameMap, accepted: readonly Entry[], path: string, draft:
     const errors = result.diagnostics.filter(inSection)
     declared = new Set(declarations.map(({ name }) => name))
     const entries = new Map<string, Entry>()
+    const ranges = new Map<string, Range>()
     const removed: { name: string | undefined; range: Range }[] = []
 
     const report = (problem: Problem) => {
@@ -229,10 +260,12 @@ function tryDraft(map: GameMap, accepted: readonly Entry[], path: string, draft:
       const theorem = name === undefined ? undefined : map.theorems.get(name)
       const given = isGiven(theorem, text)
       const broken = findViolation(declaration, map, given)
-      // 規則不允許的宣告，內容有沒有錯都不重要
-      const problems: Problem[] = broken ? [{ ...broken, range: nameRange ?? range }] : errors.filter((error) => contains(range, error.range))
-      const empty = !broken && isUnwritten(text) ? proofRange(text) : undefined
+      const inside = errors.filter((error) => contains(range, error.range))
+      const empty = isUnwritten(text) ? proofRange(text) : undefined
       const isNoticed = (problem: Problem) => !empty || problem.range.from < range.from + empty.from
+      // 規則不允許的宣告，內容有沒有錯都不重要。但是語法有錯時，名稱可能只是碎片，例如 theorem 打錯字
+      const isFragment = broken?.code === 'GAME_NAME' && inside.some((problem) => problem.code === 'SYNTAX_ERROR' && isNoticed(problem))
+      const problems: Problem[] = broken && !isFragment ? [{ ...broken, range: nameRange ?? range }] : inside
       if (!broken && theorem && !problems.some((problem) => problem.code === 'SYNTAX_ERROR' && isNoticed(problem)) && isComplete(declaration)) {
         const mismatch = compareStatement(declaration.statement!, theorem.statement)
         if (mismatch) problems.push({ ...mismatch, range: nameRange! })
@@ -245,14 +278,23 @@ function tryDraft(map: GameMap, accepted: readonly Entry[], path: string, draft:
       }
       if (ok && problems.length === 0) {
         entries.set(name!, { name: name!, kind, source: text, given })
+        ranges.set(name!, range)
         continue
       }
 
-      if (change) return { refused: { range: change.range, diagnostics: problems.map(explain) } }
+      let state: Verdict['state'] = { kind: broken ? 'forbidden' : 'failed' }
+      if (change) return { refused: { verdict: { name, range: change.range, state }, diagnostics: problems.map(explain) } }
       const needs = given ? citesOf(theorem!).filter((cite) => map.theorems.has(cite) && !isKnown(cite)) : []
-      if (needs.length !== 0) locked.push({ name: name!, needs })
-      else if (empty && !problems.some(isNoticed)) unwritten.push(name!)
-      else problems.filter(isNoticed).forEach(report)
+      if (needs.length !== 0) {
+        locked.push({ name: name!, needs })
+        state = { kind: 'locked', needs }
+      } else if (empty && !problems.some(isNoticed)) {
+        unwritten.push(name!)
+        state = { kind: 'unwritten' }
+      } else {
+        problems.filter(isNoticed).forEach(report)
+      }
+      verdicts.push({ name, range, state })
       if (isUnfinished(name!)) quiet.push(...problems.map(explain))
       removed.push({ name, range })
     }
@@ -266,7 +308,7 @@ function tryDraft(map: GameMap, accepted: readonly Entry[], path: string, draft:
           ...declarations.filter(({ file }) => file === path).map(({ name }) => entries.get(name!)!),
           ...dependents,
         ])],
-        added: [...entries.keys()], waiting, unwritten, locked, diagnostics: [...diagnostics.values()], quiet,
+        added: [...entries.keys()], ranges, waiting, unwritten, locked, verdicts, diagnostics: [...diagnostics.values()], quiet,
       }
     }
     waiting.push(...independent.filter(({ name }) => failed.has(name)))
@@ -318,12 +360,4 @@ export function namesOf(entries: readonly Entry[]): string[] {
 
 function isComplete({ statement }: Declaration): boolean {
   return statement !== undefined && statement.concl !== undefined && statement.hyps.every((hyp) => hyp !== undefined)
-}
-
-function contains(outer: Range, inner: Range): boolean {
-  return outer.from <= inner.from && inner.to <= outer.to
-}
-
-function blankRange(text: string, { from, to }: Range): string {
-  return text.slice(0, from) + blank(text.slice(from, to)) + text.slice(to)
 }

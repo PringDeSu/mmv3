@@ -173,6 +173,9 @@ test('寫到一半的宣告不影響其他的', () => {
   assert.ok(errors.length !== 0 && errors.every(([code]) => code === 'SYNTAX_ERROR'))
   const middle = run(newSession(map), `${a2i}\nnonsense "x"\n${a1i}`)
   assert.ok(middle.errors.some(([code]) => code === 'SYNTAX_ERROR'))
+  // 打錯字留下的碎片，不能說 a1i 不是地圖的定理
+  const typo = run(newSession(map), `${a1i.replace('theorem', 'theorm')}\n${a2i}`)
+  assert.deepEqual([typo.accepted, new Set(typo.errors.map(([code]) => code))], [['a2i'], new Set(['SYNTAX_ERROR'])])
 })
 
 test('Markdown 的草稿，位置和原檔相同', () => {

@@ -1,8 +1,6 @@
 import { check, type Declaration, type Diagnostic } from 'mmv3'
 import type { GameMap } from './map.ts'
-import { accept, ACCEPTED, bookFiles, checkFiles, isGiven, joinSources, namesOf, rebuild, type Entry, type Locked } from './submit.ts'
-
-const PENDING = 'pending.mmv3'
+import { accept, ACCEPTED, bookFiles, checkFiles, isGiven, joinSources, namesOf, PENDING, rebuild, type Entry, type Locked, type Verdict } from './submit.ts'
 
 /** 一局遊戲。不會改變，每個動作都回傳新的，所以復原只要保留舊的。 */
 export interface Session {
@@ -34,14 +32,16 @@ export interface SubmitResult {
   restored: string[]          // 原本在 pending，現在成立了
   waiting: string[]           // 因為替換而不再成立，放進 pending。套用之前應該先給玩家看
   diagnostics: Diagnostic[]   // 沒有接受的原因，位置是在 source 裡的位置
+  verdicts: Verdict[]         // 每個宣告的結果，依位置
 }
 
 /** 提交一份 .mmv3 或 .mmv3.md，由 path 的副檔名決定。通過的宣告會加入或替換原本的，其他的不影響它們。 */
 export function submit(session: Session, path: string, source: string): SubmitResult {
   const { map, pending } = session
-  const { accepted, added, replaced, waiting, skipped, unwritten, locked, diagnostics } = accept(map, session.accepted, path, source)
+  const { accepted, added, replaced, waiting, skipped, unwritten, locked, diagnostics, verdicts } = accept(map, session.accepted, path, source)
   const settled = settle({ map, accepted, pending: [...waiting, ...pending] })
   const isWaiting = (name: string) => waiting.some((entry) => entry.name === name)
+  const lost = namesOf(settled.session.pending).filter(isWaiting)
   return {
     session: settled.session,
     accepted: added,
@@ -50,8 +50,9 @@ export function submit(session: Session, path: string, source: string): SubmitRe
     unwritten,
     locked,
     restored: settled.restored.filter((name) => !isWaiting(name)),
-    waiting: namesOf(settled.session.pending).filter(isWaiting),
+    waiting: lost,
     diagnostics,
+    verdicts: verdicts.map((verdict) => (verdict.state.kind === 'accepted' && lost.includes(verdict.name!) ? { ...verdict, state: { kind: 'waiting' } } : verdict)),
   }
 }
 

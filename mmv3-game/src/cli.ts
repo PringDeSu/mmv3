@@ -4,10 +4,10 @@ import { relative } from 'node:path'
 import { parseArgs } from 'node:util'
 import type { StatementDetail } from 'mmv3'
 import {
-  createSave, Failure, findPulled, formatDiagnostics, isSystemError, openSave, readMap, workPath, writeFolder, writeNew, writeSave, writeUpdate,
+  createSave, Failure, formatDiagnostics, isSystemError, openSave, readMap, tryRead, workPath, writeFolder, writeNew, writeSave, writeUpdate,
 } from './disk.ts'
 import {
-  environment, exportBook, findDeclaration, progress, pullPage, readPage, remove, submit, updateMap, writeStatement, type MapTheorem, type Session,
+  environment, exportBook, findDeclaration, findPulled, progress, pullPage, readPage, remove, submit, updateMap, writeStatement, type MapTheorem, type Session,
 } from './index.ts'
 
 // exit code：0 成功、1 有宣告沒通過或沒有做到、2 用法錯誤或讀不到檔案
@@ -198,7 +198,7 @@ const commands: Record<string, Command> = {
       for (const [from, to] of renamed) print(`renamed: ${from} -> ${to}`)
       printNames('to prove again', reopened)
       printNames('waiting until they hold again', waiting)
-      const { refreshed, kept } = findPulled(save, session)
+      const { refreshed, kept } = findPulled(save.session, session, (file) => tryRead(workPath(save, file)))
       printNames('pulled files that follow the map', [...refreshed.keys()].map((file) => relative('.', workPath(save, file))))
       printNames('pulled files you have changed, so they stay as they are', kept.map((file) => relative('.', workPath(save, file))))
       print(`${score(save.session)} -> ${score(session)}`)

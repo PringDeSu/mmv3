@@ -5,7 +5,8 @@
   "type": "module",
   "engines": {
     "node": ">=24.2",
-    "mmv3": "^1.1.0"
+    "mmv3": "^1.1.0",
+    "mmv3-view": "^1.1.0"
   },
   "bin": {
     "mmv3-game": "src/cli.ts"
@@ -20,6 +21,7 @@
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
+    "mmv3-view": "file:../mmv3-view",
     "typescript": "~7.1.2"
   }
 }

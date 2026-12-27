@@ -149,7 +149,8 @@ function positionKey(file: string, from: number): string {
   return `${from} ${file}`
 }
 
-function isOutside(path: string): boolean {
+/** path 要是正規化後的。 */
+export function isOutside(path: string): boolean {
   return /^(\/|\.\.\/)/.test(path)
 }
 

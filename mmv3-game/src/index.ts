@@ -6,6 +6,10 @@ export {
   type ChapterProgress, type Progress, type Refusal, type SavedSession, type Session, type SubmitResult, type TheoremProgress,
 } from './session.ts'
 export { findDeclaration, pullPage, readPage } from './page.ts'
+export {
+  BACKUP, findPulled, GAME, MAP, mapFiles, OWN, putInside, readSave, recordFiles, takeFrom, WORK, type ReadSaveResult, type Save,
+} from './save.ts'
+export { ELSEWHERE, preview, type Preview, type PreviewOptions, type State } from './preview.ts'
 export { writeStatement } from './source.ts'
-export type { Entry, Locked } from './submit.ts'
+export { ACCEPTED, PENDING, type Entry, type Locked, type Verdict } from './submit.ts'
 export { updateMap, type UpdateResult } from './update.ts'

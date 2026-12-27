@@ -1,24 +1,17 @@
 import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
-import type { Diagnostic } from 'mmv3'
-import { loadMap, loadSession, newSession, pullPage, saveSession, type GameMap, type Session } from './index.ts'
+import type { Diagnostic, ReadFile } from 'mmv3'
+import {
+  ACCEPTED, BACKUP, GAME, loadMap, MAP, mapFiles, newSession, PENDING, putInside, readSave, recordFiles, WORK, type GameMap, type ReadSaveResult, type Save,
+} from './index.ts'
 
-// 存檔的資料夾，格式見 docs/plan.md 的「存檔」
+// 讀寫存檔的資料夾，格式見 save.ts
 
-const GAME = 'game.json'
-const MAP = 'map'
-const ACCEPTED = 'accepted.mmv3'
-const PENDING = 'pending.mmv3'
-const BACKUP = 'backup'
-const WORK = 'work'
 const MANAGED = [GAME, MAP, ACCEPTED, PENDING]
-const VERSION = 1
 
-export interface Save {
+/** source 是地圖的設定檔或章節檔的絕對路徑，更新時從這裡讀取。 */
+export interface SaveFolder extends Save {
   folder: string
-  /** 地圖的設定檔或章節檔的絕對路徑，更新時從這裡讀取。 */
-  source: string
-  session: Session
 }
 
 /** 不能繼續執行，code 是 exit code。 */
@@ -35,74 +28,60 @@ export class Failure extends Error {
 export function readMap(path: string): { source: string; map: GameMap } {
   const inside = join(path, 'book.settings.json')
   const source = resolve(existsSync(inside) ? inside : path)
-  return { source, map: loadMapFrom(dirname(source), basename(source)) }
+  const read = (file: string) => tryRead(join(dirname(source), file))
+  if (read(basename(source)) === undefined) throw new Failure(`cannot read "${source}"`, 2)
+  const result = loadMap(basename(source), read)
+  if (!result.ok) throw new Failure(formatDiagnostics(result.diagnostics, (file) => read(file) ?? '', (file) => join(dirname(source), file)), 1)
+  return { source, map: result.map }
 }
 
-function loadMapFrom(folder: string, path: string): GameMap {
-  const read = (file: string) => tryRead(join(folder, file))
-  if (read(path) === undefined) throw new Failure(`cannot read "${join(folder, path)}"`, 2)
-  const result = loadMap(path, read)
-  if (!result.ok) throw new Failure(formatDiagnostics(result.diagnostics, (file) => read(file) ?? '', (file) => join(folder, file)), 1)
-  return result.map
-}
-
-export function createSave(folder: string, source: string, map: GameMap): Save {
+export function createSave(folder: string, source: string, map: GameMap): SaveFolder {
   const existing = MANAGED.find((name) => existsSync(join(folder, name)))
   if (existing) throw new Failure(`"${join(folder, existing)}" already exists`, 2)
   mkdirSync(folder, { recursive: true })
-  writeFolder(join(folder, MAP), map.files)
+  writeFolder(folder, mapFiles(map))
   const save = { folder, source, session: newSession(map) }
   writeSave(save)
   return save
 }
 
 /** 從 start 往上尋找存檔。 */
-export function openSave(start: string): Save {
+export function openSave(start: string): SaveFolder {
   let folder = resolve(start)
   while (!existsSync(join(folder, GAME))) {
     const parent = dirname(folder)
     if (parent === folder) throw new Failure('there is no game here; use "new" to start one, or go to the folder of a game', 2)
     folder = parent
   }
-  const { source, path } = readGame(join(folder, GAME))
-  const map = loadMapFrom(join(folder, MAP), path)
-  const saved = { accepted: tryRead(join(folder, ACCEPTED)) ?? '', pending: tryRead(join(folder, PENDING)) ?? '' }
-  const result = loadSession(map, saved)
-  if (!result.ok) {
-    const text = formatDiagnostics(result.diagnostics, (file) => (file === PENDING ? saved.pending : saved.accepted), (file) => join(folder, file))
-    throw new Failure(`${text}\nthe game cannot be loaded until these are fixed`, 1)
-  }
-  return { folder, source, session: result.session }
+  const read = (file: string) => tryRead(join(folder, file))
+  const result = readSave(read)
+  if (!result.ok) throw toFailure(result, read, (file) => join(folder, file))
+  return { folder, ...result.save }
 }
 
-function readGame(file: string): { source: string; path: string } {
-  let json: unknown
-  try {
-    json = JSON.parse(readFileSync(file, 'utf8'))
-  } catch (error) {
-    if (!(error instanceof SyntaxError)) throw error
+function toFailure(result: ReadSaveResult & { ok: false }, read: ReadFile, display: (file: string) => string): Failure {
+  switch (result.reason) {
+    case 'missing': return new Failure(`cannot read "${display(result.file)}"`, 2)
+    case 'invalid': return new Failure(`"${display(result.file)}" is not valid`, 2)
+    case 'newer': return new Failure(`"${display(result.file)}" was made by a newer version of mmv3-game`, 2)
+    case 'map': case 'record': {
+      const text = formatDiagnostics(result.diagnostics, (file) => read(file) ?? '', display)
+      return new Failure(result.reason === 'map' ? text : `${text}\nthe game cannot be loaded until these are fixed`, 1)
+    }
   }
-  const { version, source, path } = (json ?? {}) as { version?: unknown; source?: unknown; path?: unknown }
-  if (typeof version === 'number' && version > VERSION) throw new Failure(`"${file}" was made by a newer version of mmv3-game`, 2)
-  if (version !== VERSION || typeof source !== 'string' || typeof path !== 'string') throw new Failure(`"${file}" is not valid`, 2)
-  return { source, path }
 }
 
 /** 不包含地圖，它只有更新時才會改變。 */
-export function writeSave({ folder, source, session }: Save): void {
-  const { accepted, pending } = saveSession(session)
+export function writeSave(save: SaveFolder): void {
+  const at = (name: string) => join(save.folder, name)
   // 先全部寫到暫存檔再改名，中途失敗才不會留下寫到一半的檔案
-  const files = [
-    [GAME, `${JSON.stringify({ version: VERSION, source, path: session.map.path }, null, 2)}\n`],
-    [PENDING, pending],
-    [ACCEPTED, accepted],
-  ] as const
-  for (const [name, text] of files) writeFileSync(join(folder, `${name}.tmp`), text)
-  for (const [name] of files) renameSync(join(folder, `${name}.tmp`), join(folder, name))
+  const files = recordFiles(save)
+  for (const [name, text] of files) writeFileSync(at(`${name}.tmp`), text)
+  for (const name of files.keys()) renameSync(at(`${name}.tmp`), at(name))
 }
 
 /** 地圖的一個檔案拉出來之後放在哪裡。 */
-export function workPath({ folder }: Save, file: string): string {
+export function workPath({ folder }: SaveFolder, file: string): string {
   return join(folder, WORK, file)
 }
 
@@ -118,23 +97,8 @@ export function writeNew(path: string, text: string): boolean {
   }
 }
 
-/** 換成 next 之後，拉出來的檔案有哪些要跟著改變。玩家改過的不覆蓋，放在 kept。refreshed 是新的內容。 */
-export function findPulled(save: Save, next: Session): { refreshed: Map<string, string>; kept: string[] } {
-  const refreshed = new Map<string, string>()
-  const kept: string[] = []
-  for (const file of save.session.map.files.keys()) {
-    const text = tryRead(workPath(save, file))
-    const before = pullPage(save.session, file)
-    const after = pullPage(next, file)
-    if (text === undefined || before === after || text === after) continue
-    if (text === before && after !== undefined) refreshed.set(file, after)
-    else kept.push(file)
-  }
-  return { refreshed, kept }
-}
-
 /** 換成新的地圖，以及沒有改過的 refreshed。更新前的存檔留在 backup 裡，只保留最近一次。 */
-export function writeUpdate(save: Save, refreshed: ReadonlyMap<string, string>): void {
+export function writeUpdate(save: SaveFolder, refreshed: ReadonlyMap<string, string>): void {
   const at = (...names: string[]) => join(save.folder, ...names)
   for (const name of [`${BACKUP}.tmp`, `${MAP}.tmp`]) rmSync(at(name), { recursive: true, force: true })
   mkdirSync(at(`${BACKUP}.tmp`))
@@ -145,7 +109,7 @@ export function writeUpdate(save: Save, refreshed: ReadonlyMap<string, string>):
   rmSync(at(MAP), { recursive: true })
   renameSync(at(`${MAP}.tmp`), at(MAP))
   writeSave(save)
-  writeFolder(at(WORK), refreshed)
+  writeFolder(save.folder, putInside(WORK, refreshed))
 }
 
 export function writeFolder(folder: string, files: ReadonlyMap<string, string>): void {
