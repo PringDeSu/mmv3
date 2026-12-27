@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { toPlain } from '../src/source.ts'
+import { check } from 'mmv3'
+import { toPlain, writeStatement } from '../src/source.ts'
+import { base } from './maps.ts'
 
 test('.mmv3 的內容不變', () => {
   const source = '// 說明\ntype wff #000000;\n'
@@ -23,4 +25,15 @@ test('引用和清單裡的區塊不會留下 ">"', () => {
   assert.equal(plain.length, source.length)
   assert.equal(plain.replace(/\s+/g, ' ').trim(), 'type a #000000; type b #000000;')
   assert.equal(plain.indexOf('#000000'), source.indexOf('#000000'))
+})
+
+test('敘述寫成原始碼，再檢查一次會得到相同的敘述', () => {
+  const setvar = 'type setvar #ff0000; var setvar x() = "x"; var setvar y() = "y"; var setvar z() = "z"; wff eq(setvar, setvar) = "$0 = $1";'
+  const statements = ['ax-5(x ph, x y z) { ph, imp ph (eq x y) } = imp (eq x z) (imp ph ps)', 'ax-6() {} = ph']
+  for (const expected of statements) {
+    const declaration = check(`${base}${setvar} axiom ${expected};`).declarations.at(-1)!
+    assert.equal(writeStatement(declaration.name!, declaration.statement!), expected)
+  }
+  const long = check(`${base} axiom a() {} = imp ph (imp ps (imp ph ps));`).declarations.at(-1)!
+  assert.equal(writeStatement('a', long.statement!, 3), 'a() {} = imp ph (imp … (…))')
 })

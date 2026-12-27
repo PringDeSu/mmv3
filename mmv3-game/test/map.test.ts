@@ -53,16 +53,16 @@ test('核心的範例都能當作地圖，基礎可以獨立檢查', () => {
   }
 })
 
-test('定理依書的順序，derive 附證明，也知道各自引用了什麼', () => {
+test('定理依書的順序，derive 附證明', () => {
   const result = loadMap('book.settings.json', readFixture('macro-book'))
   assert.ok(result.ok)
   const { theorems, macros } = result.map
-  assert.deepEqual([...theorems.values()].map(({ name, file, given, needs }) => [name, file, given, needs]), [
-    ['id', 'ch1/id.mmv3.md', false, []],
-    ['a1i', 'ch1/inference.mmv3.md', false, []],
-    ['a2i', 'ch1/inference.mmv3.md', true, []],
-    ['syl', 'ch2/syl.mmv3', false, ['a1i', 'a2i']],
-    ['a1d', 'ch2/syl.mmv3', true, ['syl']],
+  assert.deepEqual([...theorems.values()].map(({ name, file, given }) => [name, file, given]), [
+    ['id', 'ch1/id.mmv3.md', false],
+    ['a1i', 'ch1/inference.mmv3.md', false],
+    ['a2i', 'ch1/inference.mmv3.md', true],
+    ['syl', 'ch2/syl.mmv3', false],
+    ['a1d', 'ch2/syl.mmv3', true],
   ])
   assert.equal(theorems.get('a2i')!.source, 'derive a2i = inference ax-2;')
   assert.deepEqual(Object.keys(macros as object), ['inference', 'deduction'])
@@ -117,6 +117,14 @@ test('地圖不能使用玩家的名稱', () => {
 test('地圖不能用到資料夾外面的檔案', () => {
   assert.deepEqual(errors({ 'book.mmv3': `import "./lib/../../base.mmv3"; ${a1i}`, '../base.mmv3': base }), [['book.mmv3', 'MAP_OUTSIDE', './lib/../../base.mmv3']])
   assert.deepEqual(errors({ 'book.settings.json': '{ "entry": "../b.mmv3" }', '../b.mmv3': base }, 'book.settings.json'), [['book.settings.json', 'MAP_OUTSIDE', '']])
+  // 完全不會去讀，因為地圖可能來自別人
+  const read: string[] = []
+  const files: Record<string, string> = { 'book.mmv3': 'include "../secret.mmv3", "/etc/secret.mmv3", "./1.mmv3";', '1.mmv3': 'import "./x/../../secret.mmv3";' }
+  assert.ok(!loadMap('book.mmv3', (path) => {
+    read.push(path)
+    return files[path]
+  }).ok)
+  assert.deepEqual([...new Set(read)].sort(), ['1.mmv3', 'book.mmv3'])
 })
 
 test('沒通過檢查的書不能當作地圖', () => {

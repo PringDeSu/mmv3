@@ -2,8 +2,9 @@
 
 export { loadMap, type GameMap, type LoadResult, type MapTheorem } from './map.ts'
 export {
-  add, exportBook, loadSession, newSession, progress, remove, replace, saveSession, submit,
+  environment, exportBook, loadSession, newSession, progress, readPage, remove, replace, saveSession, submit,
   type ChapterProgress, type Progress, type Refusal, type ReplaceResult, type SavedSession, type Session, type SubmitResult, type TheoremProgress,
 } from './session.ts'
+export { writeStatement } from './source.ts'
 export type { Entry } from './submit.ts'
 export { updateMap, type UpdateResult } from './update.ts'

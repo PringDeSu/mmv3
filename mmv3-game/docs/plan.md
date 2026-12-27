@@ -1,6 +1,6 @@
 # 實作計畫：mmv3-game
 
-狀態：第 1 階段（地圖）和第 2 階段（Session）已經完成，其餘還沒開始。標示「已確認」的做法，已經用現有的核心（mmv3 1.1.0）寫原型試過。
+狀態：第 1 到 3 階段（地圖、Session、CLI）已經完成，可以用命令列玩。介面還沒開始。標示「已確認」的做法，已經用現有的核心（mmv3 1.1.0）寫原型試過。
 
 ## 目標
 
@@ -52,7 +52,7 @@ mmv3  ←  mmv3-view  ←  mmv3-vscode
 - 地圖不能使用 `my.` 開頭的名稱，那是玩家的。
 - 可以使用哪些 macro 由地圖的設定檔決定。Macro 需要的定理還沒證明時，用它產生的定理自然不能加入，例如 `deduction` 要先有 `syl`（已確認）。
 - 答案就在地圖的檔案裡。單機遊戲可以接受，介面不顯示就好。
-- 不能用到地圖資料夾外面的檔案，因為[存檔](#存檔)裡要有完整的副本。
+- 不能用到地圖資料夾外面的檔案，因為[存檔](#存檔)裡要有完整的副本。外面的檔案也完全不會讀取，因為地圖可能來自別人。
 
 書通過檢查之後，還會檢查這些：
 
@@ -64,7 +64,7 @@ mmv3  ←  mmv3-view  ←  mmv3-vscode
 
 ### 附證明的定理
 
-有些定理由地圖提供證明，玩家證完它依賴的定理之後，可以直接加入。`derive` 的證明由 macro 產生，等於已經給了，所以都是這一種，不用標記。太難的 `theorem` 則由作者標記：
+有些定理由地圖提供證明，玩家看得到，證完它依賴的定理之後可以直接提交。`derive` 的證明由 macro 產生，等於已經給了，所以都是這一種，不用標記。太難的 `theorem` 則由作者標記：
 
 ```text
 // @given
@@ -74,7 +74,7 @@ theorem hard() { ph } = imp ps ph: by { … }
 - 用註解標記，所以同一本書在 CLI、VS Code 和網頁版都能照常檢查，不用修改語法。
 - 只看宣告之間、整行剛好是 `// @名稱` 的註解，所以 `// @syl 的推論` 這種說明不受影響。核心不會發現拼錯，所以不認得的名稱要當作地圖的錯誤。
 - 不用另外寫解鎖的規則：依賴的定理還沒證明時，kernel 本來就不會接受。
-- 還不能加入時，列出它的證明引用了哪些還沒證明的定理。這也是給玩家的提示。
+- 作者想讓玩家自己證明某個 `derive` 時，用 VS Code 的「展開 derive」變成一般的 `theorem`，它就是目標。
 - 玩家也可以自己證明它。
 - 不計入完成度，另外顯示。
 
@@ -89,7 +89,7 @@ theorem hard() { ph } = imp ps ph: by { … }
 | `derive` | 不接受，除非是地圖附證明的定理 |
 | `axiom` | 不接受，否則一行就能證明所有目標。之後的做法見[第 6 階段](#6-假設和開發模式) |
 
-**目標不能用 `derive` 完成**，`my.` 定理也不能用。否則先寫 `derive my.a1i = inference ax-1;`，再引用它，`a1i` 就等於沒有證明。附證明的定理可以用，是因為加入時就是提交地圖的原始碼，讀取存檔時也會再提交一次。
+**目標不能用 `derive` 完成**，`my.` 定理也不能用。否則先寫 `derive my.a1i = inference ax-1;`，再引用它，`a1i` 就等於沒有證明。附證明的定理可以用，但是要和地圖的原始碼完全相同。
 
 **敘述相符**是指：
 
@@ -164,10 +164,11 @@ draft.mmv3       這次提交的內容
 
 ```text
 <存檔>/
-  game.json        存檔格式的版本、地圖的來源
+  game.json        存檔格式的版本（version）、地圖的來源（source）、地圖從哪個檔案開始（path）
   map/             地圖的副本，是這份存檔正在使用的版本
   accepted.mmv3    已接受的宣告，依接受的順序
-  pending.mmv3     更新地圖之後暫時不成立的宣告
+  pending.mmv3     更新地圖或替換之後，暫時不成立的宣告
+  backup/          最近一次更新地圖之前的存檔，可以直接玩
 ```
 
 - **要存地圖的副本**，不能只記住位置。否則作者一修改，玩到一半的存檔就可能打不開，也沒辦法知道改變了什麼。
@@ -227,7 +228,8 @@ Session（純 TypeScript，不依賴 Node 或 DOM）
 | `src/session.ts` | 一局遊戲的所有動作：提交、加入、移除、替換、進度、匯出、存檔 |
 | `src/update.ts` | 更新地圖 |
 | `src/index.ts` | 給 CLI 和介面使用的 API |
-| `src/cli.ts` | 命令列。第 1 到 3 階段只有它可以使用 Node 的 API |
+| `src/disk.ts` | 讀寫存檔的資料夾 |
+| `src/cli.ts` | 命令列。只有它和 `disk.ts` 可以使用 Node 的 API |
 
 `Session` 不會改變，每個動作都回傳新的 `Session`，所以復原只要保留舊的，React 也容易使用：
 
@@ -241,11 +243,12 @@ result.accepted       // 這次接受的名稱
 result.restored       // 原本在 pending，現在成立了
 result.diagnostics    // 位置是在 source 裡的位置
 
-add(session, 'hard')                        // 加入附證明的定理。還不行時，names 是缺少的定理
 remove(session, 'my.helper')                // 移除。有人依賴它時不移除，names 是那些宣告
 replace(session, 'my.in', path, source)     // 換成 source 裡同名的宣告。waiting 是因此不成立的
 updateMap(session, newMap)                  // 更新地圖。新增、改名、要重新證明和等待中的名稱
 progress(session)                           // 完成度，以及每個章節的定理
+readPage(session, '1.mmv3.md')              // 地圖的檔案，還沒證明的目標，證明換成 …
+environment(session)                        // 目前可以使用的所有宣告
 exportBook(session)                         // 路徑到內容的 Map，包含 book.settings.json
 saveSession(session)                        // accepted 和 pending 的原始碼
 loadSession(map, saved)                     // { ok: true, session } 或 { ok: false, diagnostics }
@@ -273,33 +276,31 @@ loadSession(map, saved)                     // { ok: true, session } 或 { ok: f
 - 目標、`my.` 定理和附證明的定理分別使用 `derive`。
 - 證明一些定理之後才加入 type、`var` 和 symbol，再用它們代入之前的定理。
 - Distinct variables 比較少、相同、比較多。
-- 附證明的定理：太早加入、可以加入、自己證明。
+- 附證明的定理：太早提交、可以提交、自己證明。
 - 移除、替換中間的宣告、匯出後用核心檢查通過、讀取存檔後內容相同。
 - [更新地圖](#更新地圖)表格中的每一種修改，以及連續更新兩次。
 
-### 3. CLI
+### 3. CLI（完成）
 
-[存檔](#存檔)是一個資料夾：
+- `disk.ts`、`cli.ts`。命令和用法見 [README](../README.md#開始玩)，[存檔](#存檔)是一個資料夾。
 
-```text
-mmv3-game new <地圖> <資料夾>     開始新遊戲
-mmv3-game status                 完成度、還沒證明的目標、可以加入的定理
-mmv3-game show <名稱>            敘述，寫成可以直接開始證明的樣子
-mmv3-game submit <檔案>          提交
-mmv3-game add <名稱>             加入附證明的定理
-mmv3-game remove <名稱>          移除
-mmv3-game replace <名稱> <檔案>   在原本的位置換成新的內容
-mmv3-game export <資料夾>        匯出成一本書
-mmv3-game update [地圖]          顯示更新地圖會改變什麼，加上 --apply 才套用
-```
+原本的計畫沒有的部分：
 
-- Exit code 和 `mmv3` 相同：0 成功、1 有宣告沒通過、2 用法錯誤或讀不到檔案。
+- `read`：地圖的說明和提示是寫給玩家看的，但是直接打開檔案會看到答案。
+- `show` 不寫名稱時，列出所有能用的宣告。
+- 地圖可以直接寫資料夾，`submit` 可以一次提交多個檔案。
+- `replace` 會讓其他宣告不成立時，和 `update` 一樣要加上 `--apply`。
+
+設計：
+
+- Exit code 和 `mmv3` 相同：0 成功、1 有宣告沒通過或沒有做到、2 用法錯誤或讀不到檔案。
 - 先寫到暫存檔再改名，中途失敗才不會弄壞存檔。
-- `show` 不能顯示地圖的證明。敘述由 `source.ts` 從檢查結果寫成原始碼。
+- `read` 和 `show` 不能顯示目標的證明，證明裡的註解也算。附證明的定理則全部顯示。
+- 敘述由 `source.ts` 從檢查結果寫成原始碼，所以 `show` 也看得到 `derive` 的敘述。
 
-**完成的條件**：只用 CLI 把核心的 `macro-book` 玩到 100%，匯出的書用 `mmv3` 檢查通過。
+**測試**：只用 CLI 把核心的 `macro-book` 玩到 100%，匯出的書用 `mmv3` 檢查通過；沒有 `--apply` 時存檔完全沒有改變；存檔有問題時不會蓋掉它；`read` 和 `show` 不顯示還沒證明的目標的證明；每種 exit code。
 
-到這裡先停下來實際玩，確認規則好玩再做介面。`macro-book` 只有 3 個目標，不足以判斷，所以用 `mmv3-books/set-mmv3`，它有 25 個檔案、53 個目標，不用修改就能當作地圖（已確認）。
+到這裡先停下來實際玩，確認規則好玩再做介面。`macro-book` 只有 3 個目標，不足以判斷，所以用 `mmv3-books/set-mmv3`，它有 53 個目標，不用修改就能當作地圖，也能只用 CLI 玩到 100%（已確認）。
 
 ### 4. 網頁版
 

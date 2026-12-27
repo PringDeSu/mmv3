@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { checkBook } from 'mmv3'
-import { add, exportBook, loadSession, progress, saveSession, submit, updateMap, type GameMap, type Session } from '../src/index.ts'
+import { exportBook, loadSession, progress, saveSession, submit, updateMap, type GameMap, type Session } from '../src/index.ts'
 import { a1i, a2i, base, macros, makeMap, play, syl, sylAlone } from './maps.ts'
 
 const ch2 = `wff neg(wff) = "n $0"; axiom ax-3() {} = imp (imp (neg ph) (neg ps)) (imp ps ph);
@@ -93,9 +93,7 @@ test('symbol 改名時全部不成立，保留原本的名稱', () => {
 
 test('附證明的定理變成目標時要自己證明', () => {
   const before = makeMap([base, a1i, 'derive a2i = inference ax-2;', syl], { macros })
-  const added = add(play(before, a1i), 'a2i')
-  assert.ok(added.ok)
-  const started = submit(added.session, 'draft.mmv3', syl).session
+  const started = play(before, a1i, before.theorems.get('a2i')!.source, syl)
   const { summary, session } = update(started, makeMap([base, a1i, a2i, syl]))
   assert.deepEqual(summary, { ...nothing, reopened: ['a2i', 'syl'], waiting: ['syl'] })
   assert.deepEqual(submit(session, 'draft.mmv3', a2i).restored, ['syl'])
@@ -103,9 +101,7 @@ test('附證明的定理變成目標時要自己證明', () => {
 
 test('附證明的定理使用新的證明，刪除時展開成一般的定理', () => {
   const settings = { macros }
-  const added = add(play(makeMap([base, a1i, 'derive a2i = inference ax-2;', syl], settings), a1i), 'a2i')
-  assert.ok(added.ok)
-  const started = submit(added.session, 'draft.mmv3', syl).session
+  const started = play(makeMap([base, a1i, 'derive a2i = inference ax-2;', syl], settings), a1i, 'derive a2i = inference ax-2;', syl)
   const given = update(started, makeMap([base, a1i, `// @given\n${a2i}`, syl]))
   assert.deepEqual([given.summary, given.session.accepted[1]!.source, given.session.accepted[1]!.given], [nothing, a2i, true])
   const deleted = update(started, makeMap([base, a1i, sylAlone]))
@@ -113,9 +109,7 @@ test('附證明的定理使用新的證明，刪除時展開成一般的定理',
 })
 
 test('附證明的定理改用玩家後來才證明的定理時，自動調整順序', () => {
-  const added = add(play(makeMap([base, a1i, 'derive a2i = inference ax-2;', sylAlone], { macros })), 'a2i')
-  assert.ok(added.ok)
-  const started = submit(added.session, 'draft.mmv3', a1i).session
+  const started = play(makeMap([base, a1i, 'derive a2i = inference ax-2;', sylAlone], { macros }), 'derive a2i = inference ax-2;', a1i)
   const proof = 'theorem a2i() { imp ph (imp ps ch) } = imp (imp ph ps) (imp ph ch): by { 0: a1i[ps: ps, ..] !0; 1: ax-2[..]; qed: ax-mp !0 @1; }'
   const { summary, names } = update(started, makeMap([base, a1i, `// @given\n${proof}`, sylAlone]))
   assert.deepEqual([summary, names], [nothing, ['a1i', 'a2i']])

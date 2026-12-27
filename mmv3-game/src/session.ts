@@ -1,7 +1,7 @@
-import { check, type Diagnostic } from 'mmv3'
+import { check, type Declaration, type Diagnostic } from 'mmv3'
 import type { GameMap } from './map.ts'
 import { blank, toPlain } from './source.ts'
-import { accept, ACCEPTED, bookFiles, joinSources, type Entry } from './submit.ts'
+import { accept, ACCEPTED, bookFiles, checkFiles, joinSources, type Entry } from './submit.ts'
 
 const PENDING = 'pending.mmv3'
 
@@ -38,17 +38,6 @@ export function submit(session: Session, path: string, source: string): SubmitRe
   const { entries, skipped, diagnostics } = accept(session.map, session.accepted, path, source)
   const settled = settle({ ...session, accepted: [...session.accepted, ...entries] })
   return { ...settled, accepted: namesOf(entries), skipped, diagnostics }
-}
-
-/** 加入地圖附證明的定理。missing 時，names 是還沒證明的定理。 */
-export function add(session: Session, name: string): ({ ok: true } & SubmitResult) | Refusal<'not-given' | 'accepted' | 'missing'> {
-  const theorem = session.map.theorems.get(name)
-  if (!theorem?.given) return { ok: false, reason: 'not-given', names: [] }
-  const accepted = new Set(namesOf(session.accepted))
-  if (accepted.has(name)) return { ok: false, reason: 'accepted', names: [] }
-  const names = theorem.needs.filter((need) => !accepted.has(need))
-  if (names.length !== 0) return { ok: false, reason: 'missing', names }
-  return { ok: true, ...submit(session, `${name}.mmv3`, theorem.source) }
 }
 
 /** 移除一個宣告，pending 裡的也可以。used 時沒有移除，names 是依賴它的宣告。 */
@@ -117,24 +106,41 @@ export interface TheoremProgress {
   file: string
   given: boolean
   accepted: boolean
-  /** 地圖附的證明還缺少哪些定理，空的就可以加入。目標不提供，因為那是書裡的證明。 */
-  missing: string[] | undefined
 }
 
 export function progress({ map, accepted }: Session): Progress {
   const names = new Set(namesOf(accepted))
   const chapters = new Map<string, ChapterProgress>()
-  for (const { name, file, chapter: path, given, needs } of map.theorems.values()) {
+  for (const { name, file, chapter: path, given } of map.theorems.values()) {
     let chapter = chapters.get(path)
     if (!chapter) chapters.set(path, chapter = { path, proved: 0, total: 0, theorems: [] })
     const isAccepted = names.has(name)
-    chapter.theorems.push({ name, file, given, accepted: isAccepted, missing: given ? needs.filter((need) => !names.has(need)) : undefined })
+    chapter.theorems.push({ name, file, given, accepted: isAccepted })
     if (given) continue
     chapter.total++
     if (isAccepted) chapter.proved++
   }
   const sum = (key: 'proved' | 'total') => [...chapters.values()].reduce((total, chapter) => total + chapter[key], 0)
   return { proved: sum('proved'), total: sum('total'), chapters: [...chapters.values()] }
+}
+
+/** 地圖的一個檔案，還沒證明的目標不顯示證明。沒有這個檔案時是 undefined。 */
+export function readPage({ map, accepted }: Session, file: string): string | undefined {
+  const source = map.files.get(file)
+  if (source === undefined) return undefined
+  const names = new Set(namesOf(accepted))
+  return [...map.theorems.values()].filter((theorem) => theorem.file === file && !theorem.given && !names.has(theorem.name))
+    .sort((a, b) => b.proof!.from - a.proof!.from)      // 從後面開始，前面的位置才不會改變
+    .reduce((text, { proof }) => `${text.slice(0, proof!.from)}…${text.slice(proof!.to)}`, source)
+}
+
+/** 目前可以使用的所有宣告：地圖的基礎，以及已接受的。依順序。 */
+export function environment({ map, accepted }: Session): { declaration: Declaration; source: string }[] {
+  const files = bookFiles(map, accepted)
+  return checkFiles(files).declarations.map((declaration) => {
+    const { file, range } = declaration
+    return { declaration, source: files.get(file)!.slice(range.from, range.to) }
+  })
 }
 
 /** 匯出成一本可以用核心檢查的書，路徑到內容。不含 pending。 */

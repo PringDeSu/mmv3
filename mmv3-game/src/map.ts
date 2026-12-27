@@ -1,8 +1,8 @@
 import {
-  bookEntry, checkBook, checkProject, fileLinks, isBookSettings, normalizePath, syntaxTree, type Declaration, type Diagnostic, type ReadFile,
-  type StatementDetail,
+  bookEntry, checkBook, checkProject, fileLinks, isBookSettings, normalizePath, syntaxTree, type Declaration, type Diagnostic, type Range,
+  type ReadFile, type StatementDetail,
 } from 'mmv3'
-import { toPlain } from './source.ts'
+import { proofRange, toPlain } from './source.ts'
 
 // 地圖是一本 mmv3 的書，規則見 docs/plan.md 的「地圖」
 
@@ -26,13 +26,12 @@ export interface MapTheorem {
   file: string
   /** Include 這個檔案的章節檔。沒有的話是檔案自己。 */
   chapter: string
-  /** 地圖有附證明，玩家可以直接加入。否則是目標。 */
+  /** 地圖有附證明，玩家可以直接提交。否則是目標，只有名稱和敘述可以給玩家看，source 和 statement.proof 是答案。 */
   given: boolean
-  /** 只有名稱和敘述可以給玩家看，source 和 statement.proof 是答案。 */
   source: string
+  /** 證明在 file 裡的位置，包含註解，不含大括號。derive 沒有。 */
+  proof: Range | undefined
   statement: StatementDetail
-  /** 書裡的證明直接引用的定理，不含 axiom，依引用的順序。 */
-  needs: readonly string[]
 }
 
 export type LoadResult = { ok: true; map: GameMap } | { ok: false; diagnostics: Diagnostic[] }
@@ -46,41 +45,43 @@ export function loadMap(entry: string, read: ReadFile): LoadResult {
   const files = new Map<string, string>()
   const isSettings = isBookSettings(path)
   const result = (isSettings ? checkBook : checkProject)(path, (target) => {
-    const source = files.get(target) ?? read(target)
+    // 地圖可能來自別人，不能讓它讀到資料夾外面的檔案
+    const source = files.get(target) ?? (isOutside(target) ? undefined : read(target))
     if (source !== undefined) files.set(target, source)
     return source
   })
+  const outside = findOutside(files)
+  if (outside.length !== 0) return { ok: false, diagnostics: outside }
   if (!result.ok) return { ok: false, diagnostics: result.diagnostics }
 
   const { given, diagnostics } = readMarks(files)
-  diagnostics.push(...findOutside(files), ...findPlayerNames(result.declarations))
+  diagnostics.push(...findPlayerNames(result.declarations))
   if (diagnostics.length !== 0) return { ok: false, diagnostics }
 
   const plain = new Map([...files].map(([file, source]) => [file, toPlain(file, source)]))
   const sourceOf = ({ file, range }: Declaration) => plain.get(file)!.slice(range.from, range.to)
   const isTheorem = ({ kind }: Declaration) => kind === 'theorem'
-  const theorems = result.declarations.filter(isTheorem)
-  const names = new Set(theorems.map(({ name }) => name))
   const chapters = findChapters(files)
   return {
     ok: true,
     map: {
       base: result.declarations.filter((declaration) => !isTheorem(declaration)).map((declaration) => `${sourceOf(declaration)}\n`).join(''),
       macros: isSettings ? readMacros(files.get(path)!) : {},
-      theorems: new Map(theorems.map((declaration) => {
+      theorems: new Map(result.declarations.filter(isTheorem).map((declaration) => {
         // 書通過了檢查，所以一定有名稱和完整的敘述
         const { file, range, derived } = declaration
         const name = declaration.name!
         const statement = declaration.statement!
-        const cites = statement.proof.map(({ cite }) => cite!)
+        const source = sourceOf(declaration)
+        const proof = proofRange(source)
         return [name, {
           name,
           file,
           chapter: chapters.get(file) ?? file,
           given: derived !== undefined || given.has(positionKey(file, range.from)),
-          source: sourceOf(declaration),
+          source,
+          proof: proof && { from: range.from + proof.from, to: range.from + proof.to },
           statement,
-          needs: [...new Set(cites)].filter((cite) => names.has(cite)),
         }]
       })),
       path,
@@ -135,11 +136,15 @@ function positionKey(file: string, from: number): string {
   return `${from} ${file}`
 }
 
+function isOutside(path: string): boolean {
+  return /^(\/|\.\.\/)/.test(path)
+}
+
 /** 存檔裡有地圖的副本，所以地圖不能用到資料夾外面的檔案。 */
 function findOutside(files: ReadonlyMap<string, string>): Diagnostic[] {
   return [...files].flatMap(([file, source]) => {
     const links = isBookSettings(file) ? [{ path: bookEntry(file, source), range: { from: 0, to: 0 } }] : fileLinks(file, source)
-    return links.flatMap(({ path, range }) => path !== undefined && /^(\/|\.\.\/)/.test(path)
+    return links.flatMap(({ path, range }) => path !== undefined && isOutside(path)
       ? [{ file, code: 'MAP_OUTSIDE', message: `"${path}" is outside the folder of the map`, range }]
       : [])
   })

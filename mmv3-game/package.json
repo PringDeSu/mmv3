@@ -7,6 +7,9 @@
     "node": ">=24.2",
     "mmv3": "^1.1.0"
   },
+  "bin": {
+    "mmv3-game": "src/cli.ts"
+  },
   "scripts": {
     "typecheck": "tsc -p tsconfig.browser.json && tsc -p .",
     "test": "node --test 'test/**/*.test.ts'",
