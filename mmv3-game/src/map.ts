@@ -24,6 +24,8 @@ export interface GameMap {
 export interface MapTheorem {
   name: string
   file: string
+  /** Include 這個檔案的章節檔。沒有的話是檔案自己。 */
+  chapter: string
   /** 地圖有附證明，玩家可以直接加入。否則是目標。 */
   given: boolean
   /** 只有名稱和敘述可以給玩家看，source 和 statement.proof 是答案。 */
@@ -59,6 +61,7 @@ export function loadMap(entry: string, read: ReadFile): LoadResult {
   const isTheorem = ({ kind }: Declaration) => kind === 'theorem'
   const theorems = result.declarations.filter(isTheorem)
   const names = new Set(theorems.map(({ name }) => name))
+  const chapters = findChapters(files)
   return {
     ok: true,
     map: {
@@ -73,6 +76,7 @@ export function loadMap(entry: string, read: ReadFile): LoadResult {
         return [name, {
           name,
           file,
+          chapter: chapters.get(file) ?? file,
           given: derived !== undefined || given.has(positionKey(file, range.from)),
           source: sourceOf(declaration),
           statement,
@@ -83,6 +87,12 @@ export function loadMap(entry: string, read: ReadFile): LoadResult {
       files,
     },
   }
+}
+
+/** 每個檔案由哪個章節檔 include。書通過了檢查，所以最多一個。 */
+function findChapters(files: ReadonlyMap<string, string>): Map<string, string> {
+  return new Map([...files].filter(([file]) => !isBookSettings(file)).flatMap(([file, source]) =>
+    fileLinks(file, source).flatMap(({ kind, path }) => (kind === 'include' && path !== undefined ? [[path, file] as const] : []))))
 }
 
 /** 書通過了檢查，所以一定是合法的 JSON。開頭可能有 BOM，核心也接受。 */
