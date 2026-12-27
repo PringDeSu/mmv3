@@ -40,4 +40,5 @@ import 'mmv3-ui/ui.css'                        // 包含 Bootstrap、mmv3-view �
 - 外面要有 `<LanguageContext value={useLanguage(setting)}>`，沒有時是英文。
 - `Preview` 要放在 class 是 `preview-pane` 的元素裡，它負責捲動。
 - `check` 是 `undefined` 代表還在檢查，畫面會保留上一次的內容。
+- `DeclarationList` 的 `action` 可以在每一列的最後面加上按鈕。
 - 換檔案時，`Editor` 和 `Preview` 要用 `key` 重新建立。
