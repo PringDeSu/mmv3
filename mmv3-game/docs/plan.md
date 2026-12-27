@@ -1,6 +1,6 @@
 # 實作計畫：mmv3-game
 
-狀態：規劃中，還沒開始實作。標示「已確認」的做法，已經用現有的核心（mmv3 1.1.0）寫原型試過。
+狀態：第 1 階段（地圖）已經完成，其餘還沒開始。標示「已確認」的做法，已經用現有的核心（mmv3 1.1.0）寫原型試過。
 
 ## 目標
 
@@ -52,6 +52,15 @@ mmv3  ←  mmv3-view  ←  mmv3-vscode
 - 地圖不能使用 `my.` 開頭的名稱，那是玩家的。
 - 可以使用哪些 macro 由地圖的設定檔決定。Macro 需要的定理還沒證明時，用它產生的定理自然不能加入，例如 `deduction` 要先有 `syl`（已確認）。
 - 答案就在地圖的檔案裡。單機遊戲可以接受，介面不顯示就好。
+- 不能用到地圖資料夾外面的檔案，因為[存檔](#存檔)裡要有完整的副本。
+
+書通過檢查之後，還會檢查這些：
+
+| 代號 | 意思 |
+|---|---|
+| `MAP_MARK` | 標記拼錯、後面有其他文字、沒有自己一行，或後面不是定理 |
+| `MAP_NAME` | 名稱以 `my.` 開頭 |
+| `MAP_OUTSIDE` | 用到地圖資料夾外面的檔案 |
 
 ### 附證明的定理
 
@@ -63,7 +72,7 @@ theorem hard() { ph } = imp ps ph: by { … }
 ```
 
 - 用註解標記，所以同一本書在 CLI、VS Code 和網頁版都能照常檢查，不用修改語法。
-- 只看宣告之間、整行剛好是 `// @名稱` 的註解。核心不會發現拼錯，所以不認得的名稱要當作地圖的錯誤。
+- 只看宣告之間、整行剛好是 `// @名稱` 的註解，所以 `// @syl 的推論` 這種說明不受影響。核心不會發現拼錯，所以不認得的名稱要當作地圖的錯誤。
 - 不用另外寫解鎖的規則：依賴的定理還沒證明時，kernel 本來就不會接受。
 - 還不能加入時，列出它的證明引用了哪些還沒證明的定理。這也是給玩家的提示。
 - 玩家也可以自己證明它。
@@ -215,8 +224,8 @@ Session（純 TypeScript，不依賴 Node 或 DOM）
 `Session` 不會改變，每個動作都回傳新的 `Session`，所以復原只要保留舊的，React 也容易使用：
 
 ```ts
-const map = loadMap('book.settings.json', read)      // 失敗時是 diagnostics
-let session = newSession(map)
+const loaded = loadMap('book.settings.json', read)   // { ok: true, map } 或 { ok: false, diagnostics }
+let session = newSession(loaded.map)
 loadSession(map, saved)        // 提交整份存檔，結果和 submit 相同
 
 const result = submit(session, 'draft.mmv3.md', source)
@@ -236,7 +245,7 @@ exportBook(session)           // 路徑到內容的 Map，包含 book.settings.j
 
 每個階段都能單獨完成和測試。
 
-### 1. 地圖
+### 1. 地圖（完成）
 
 - `source.ts`、`map.ts`。
 - 加上 `tsconfig.browser.json`，確認從 `index.ts` 用到的檔案不依賴 Node 或 DOM。
@@ -276,7 +285,7 @@ mmv3-game update [地圖]          顯示更新地圖會改變什麼，加上 --
 
 - Exit code 和 `mmv3` 相同：0 成功、1 有宣告沒通過、2 用法錯誤或讀不到檔案。
 - 先寫到暫存檔再改名，中途失敗才不會弄壞存檔。
-- `show` 不能顯示地圖的證明。
+- `show` 不能顯示地圖的證明。敘述由 `source.ts` 從檢查結果寫成原始碼。
 
 **完成的條件**：只用 CLI 把核心的 `macro-book` 玩到 100%，匯出的書用 `mmv3` 檢查通過。
 
