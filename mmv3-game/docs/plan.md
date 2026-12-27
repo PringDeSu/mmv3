@@ -1,6 +1,6 @@
 # 實作計畫：mmv3-game
 
-狀態：第 1 到 3 階段（地圖、Session、CLI）已經完成，發布在 1.0.0，可以用命令列玩。介面還沒開始。標示「已確認」的做法，已經用現有的核心（mmv3 1.1.0）寫原型試過。
+狀態：第 1 到 3 階段（地圖、Session、CLI）已經完成，發布在 1.0.0，可以用命令列玩。[網頁版](#4-網頁版)正在做，完成了第 1 步。標示「已確認」的做法，已經用現有的核心（mmv3 1.1.0）寫原型試過。
 
 ## 目標
 
@@ -377,7 +377,7 @@ loadSession(map, saved)                     // { ok: true, session } 或 { ok: f
 
 #### 共用的元件：`mmv3-ui`
 
-新的 repo，放 mmv3-web 和這裡都要用的 React 元件，從 mmv3-web 搬過去，不是複製。不放在 `mmv3-view`，因為它不能依賴 DOM，而且 mmv3-vscode 也在用。
+新的 repo，放 mmv3-web 和這裡都要用的 React 元件，從 mmv3-web 搬過去，不是複製（已完成，見它的[開發文件](../../mmv3-ui/docs/development.md)）。不放在 `mmv3-view`，因為它不能依賴 DOM，而且 mmv3-vscode 也在用。
 
 | 搬到 `mmv3-ui` | 留在 mmv3-web |
 |---|---|
@@ -388,9 +388,9 @@ loadSession(map, saved)                     // { ok: true, session } 或 { ok: f
 | 以上的 CSS、文字和測試 | 其他的 CSS、文字和測試 |
 
 - 分界是 **mmv3-view 的 `Check`**：元件只負責顯示它，不管它是怎麼檢查出來的。
-- 元件不直接讀寫瀏覽器的設定，由使用它的程式傳入。`DeclarationList` 目前會自己記住是否收合，要改掉。
+- 元件不直接讀寫瀏覽器的設定，由使用它的程式傳入。
 - 和 `mmv3-view` 一樣直接使用原始碼，不用 build。`exports` 開放每個檔案，因為 Node 不能讀 `.tsx`，測試只能載入需要的 `.ts`。
-- 兩邊都會有自己的 `node_modules`，載入兩份 React 或 CodeMirror 就會出錯。需要的 `dedupe` 和 `alias` 也放在 `mmv3-ui`，兩邊的 `vite.config.ts` 共用。
+- 每個 repo 有自己的 `node_modules`，載入兩份 React 或 CodeMirror 就會出錯。`mmv3-ui` 的 `vite.ts` 處理這件事，兩邊的 `vite.config.ts` 共用。
 
 #### 預覽
 
@@ -448,7 +448,7 @@ loadSession(map, saved)                     // { ok: true, session } 或 { ok: f
 
 每一步是一個 commit，結束時改過的 repo 檢查都要通過。
 
-1. **`mmv3-ui`**：建立 repo，把元件搬過去，mmv3-web 改用它。mmv3-web 的畫面和行為不能改變，用截圖比較前後。
+1. **`mmv3-ui`**（完成）：建立 repo，把元件搬過去，mmv3-web 改用它。mmv3-web 的畫面和行為不能改變，用截圖比較前後。28 個畫面都相同。
 2. **狀態和 `<details>`**：`mmv3-view` 和 `mmv3-ui` 可以指定符號，允許 `<details>`。
 3. **`preview.ts` 和 `save.ts`**：都不依賴 Node 或 DOM。把上面的隨機測試縮小後放進測試。
 4. **能玩的最小版本**：匯入地圖、主線任務、檔案列表、編輯、預覽、提交、自動儲存。到這裡先停下來玩 `set-mmv3`。
