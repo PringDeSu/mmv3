@@ -1,6 +1,6 @@
 # mmv3-ui
 
-顯示 [mmv3](../mmv3) 的 React 元件：編輯器、預覽、宣告的列表和設定。[mmv3-web](../mmv3-web) 使用它，之後 [mmv3-game](../mmv3-game) 的介面也會使用。
+顯示 [mmv3](../mmv3) 的 React 元件：編輯器、預覽、宣告的列表和設定。[mmv3-web](../mmv3-web) 和 [mmv3-game](../mmv3-game) 的介面都使用它。
 
 輸入是 [mmv3-view](../mmv3-view) 的檢查結果 `Check`，怎麼檢查、檔案存在哪裡由使用的 repo 決定。
 

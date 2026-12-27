@@ -27,6 +27,7 @@ const stateFields = { history: historyField }
 
 /** 新增 mmv3 區塊，之後可以直接在裡面輸入。只有 Markdown 需要。 */
 function insertBlock(view: EditorView): boolean {
+  if (view.state.readOnly) return true
   view.dispatch(newBlock(view.state))
   view.focus()
   startInsert(view)
@@ -40,23 +41,27 @@ export interface EditorHandle {
 interface Props extends Navigation {
   ref: Ref<EditorHandle>
   path: string
+  project?: string                        // 用來分辨路徑相同的檔案，例如遊戲的不同存檔
   content: string
   check: Check | undefined                // undefined 代表還在檢查
   diagnostics: readonly Diagnostic[]
   target: { cursor?: number }             // 游標要移到哪裡，沒有寫時留在上次的位置。每次都要是新的 object
   dark: boolean
   vimEnabled: boolean
+  readOnly?: boolean                      // 仍然可以移動游標、選取和跳到定義
   onChange: (content: string) => void     // 必須固定，改變時整個編輯器會重新設定
 }
 
 /** 換檔案時要用 key 重新建立，否則復原會回到前一個檔案的內容。 */
 export default function Editor({
-  ref, path, content, check, diagnostics, target, dark, vimEnabled, onChange, onCursor, goToDefinition, followLink, goBack,
+  ref, path, project = '', content, check, diagnostics, target, dark, vimEnabled, readOnly = false, onChange,
+  onCursor, goToDefinition, followLink, goBack,
 }: Props) {
   const text = useText()
   const [view, setView] = useState<EditorView>()
+  const stateKey = `${project}\n${path}`
   const [initialState] = useState(() => {
-    const json = states.get(path)
+    const json = states.get(stateKey)
     // 內容在其他地方改變過時，舊的位置和紀錄都對不上
     return json?.doc === content ? { json, fields: stateFields } : undefined
   })
@@ -82,8 +87,8 @@ export default function Editor({
   }, [view, onCursor, goToDefinition, followLink, goBack])
 
   useEffect(() => {
-    if (view) return () => void states.set(path, view.state.toJSON(stateFields))
-  }, [view, path])
+    if (view) return () => void states.set(stateKey, view.state.toJSON(stateFields))
+  }, [view, stateKey])
 
   useEffect(() => {
     if (!view) return
@@ -112,6 +117,7 @@ export default function Editor({
       extensions={extensions}
       basicSetup={basicSetup}
       autoFocus
+      readOnly={readOnly}
       onChange={onChange}
       onCreateEditor={setView}
     />
