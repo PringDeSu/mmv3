@@ -1,7 +1,7 @@
 import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 import type { Diagnostic } from 'mmv3'
-import { loadMap, loadSession, newSession, saveSession, type GameMap, type Session } from './index.ts'
+import { loadMap, loadSession, newSession, pullPage, saveSession, type GameMap, type Session } from './index.ts'
 
 // 存檔的資料夾，格式見 docs/plan.md 的「存檔」
 
@@ -10,6 +10,7 @@ const MAP = 'map'
 const ACCEPTED = 'accepted.mmv3'
 const PENDING = 'pending.mmv3'
 const BACKUP = 'backup'
+const WORK = 'work'
 const MANAGED = [GAME, MAP, ACCEPTED, PENDING]
 const VERSION = 1
 
@@ -100,8 +101,40 @@ export function writeSave({ folder, source, session }: Save): void {
   for (const [name] of files) renameSync(join(folder, `${name}.tmp`), join(folder, name))
 }
 
-/** 換成新的地圖。更新前的存檔留在 backup 裡，只保留最近一次。 */
-export function writeUpdate(save: Save): void {
+/** 地圖的一個檔案拉出來之後放在哪裡。 */
+export function workPath({ folder }: Save, file: string): string {
+  return join(folder, WORK, file)
+}
+
+/** 檔案已經存在時不會覆蓋，回傳 false。 */
+export function writeNew(path: string, text: string): boolean {
+  mkdirSync(dirname(path), { recursive: true })
+  try {
+    writeFileSync(path, text, { flag: 'wx' })
+    return true
+  } catch (error) {
+    if (isSystemError(error) && error.code === 'EEXIST') return false
+    throw error
+  }
+}
+
+/** 換成 next 之後，拉出來的檔案有哪些要跟著改變。玩家改過的不覆蓋，放在 kept。refreshed 是新的內容。 */
+export function findPulled(save: Save, next: Session): { refreshed: Map<string, string>; kept: string[] } {
+  const refreshed = new Map<string, string>()
+  const kept: string[] = []
+  for (const file of save.session.map.files.keys()) {
+    const text = tryRead(workPath(save, file))
+    const before = pullPage(save.session, file)
+    const after = pullPage(next, file)
+    if (text === undefined || before === after || text === after) continue
+    if (text === before && after !== undefined) refreshed.set(file, after)
+    else kept.push(file)
+  }
+  return { refreshed, kept }
+}
+
+/** 換成新的地圖，以及沒有改過的 refreshed。更新前的存檔留在 backup 裡，只保留最近一次。 */
+export function writeUpdate(save: Save, refreshed: ReadonlyMap<string, string>): void {
   const at = (...names: string[]) => join(save.folder, ...names)
   for (const name of [`${BACKUP}.tmp`, `${MAP}.tmp`]) rmSync(at(name), { recursive: true, force: true })
   mkdirSync(at(`${BACKUP}.tmp`))
@@ -112,6 +145,7 @@ export function writeUpdate(save: Save): void {
   rmSync(at(MAP), { recursive: true })
   renameSync(at(`${MAP}.tmp`), at(MAP))
   writeSave(save)
+  writeFolder(at(WORK), refreshed)
 }
 
 export function writeFolder(folder: string, files: ReadonlyMap<string, string>): void {
@@ -131,7 +165,7 @@ export function tryRead(path: string): string | undefined {
   }
 }
 
-export function isSystemError(error: unknown): error is Error {
+export function isSystemError(error: unknown): error is NodeJS.ErrnoException {
   return error instanceof Error && 'syscall' in error
 }
 

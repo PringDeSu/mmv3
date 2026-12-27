@@ -2,9 +2,10 @@
 
 export { loadMap, type GameMap, type LoadResult, type MapTheorem } from './map.ts'
 export {
-  environment, exportBook, loadSession, newSession, progress, readPage, remove, replace, saveSession, submit,
-  type ChapterProgress, type Progress, type Refusal, type ReplaceResult, type SavedSession, type Session, type SubmitResult, type TheoremProgress,
+  environment, exportBook, loadSession, newSession, progress, remove, saveSession, submit,
+  type ChapterProgress, type Progress, type Refusal, type SavedSession, type Session, type SubmitResult, type TheoremProgress,
 } from './session.ts'
+export { findDeclaration, pullPage, readPage } from './page.ts'
 export { writeStatement } from './source.ts'
-export type { Entry } from './submit.ts'
+export type { Entry, Locked } from './submit.ts'
 export { updateMap, type UpdateResult } from './update.ts'

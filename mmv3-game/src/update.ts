@@ -1,8 +1,8 @@
 import { expandDerive, syntaxTree, type Declaration } from 'mmv3'
 import { PLAYER_PREFIX, type GameMap, type MapTheorem } from './map.ts'
-import { namesOf, rebuild, settle, type Session } from './session.ts'
+import { settle, type Session } from './session.ts'
 import { compareStatement } from './statement.ts'
-import { ACCEPTED, bookFiles, checkFiles, type Entry } from './submit.ts'
+import { ACCEPTED, bookFiles, checkFiles, namesOf, rebuild, type Entry } from './submit.ts'
 
 /** 和新的地圖不同的舊定理改成這個開頭，引用它的證明才不會失效。 */
 const OLD_PREFIX = `${PLAYER_PREFIX}old.`

@@ -29,6 +29,20 @@ export function proofRange(source: string): Range | undefined {
   return first ? { from: first.from, to: theorem!.lastChild!.to } : undefined
 }
 
+/** 證明只有空的 "qed: ;"，拉出來的檔案裡還沒寫的證明都是這樣。 */
+export const UNWRITTEN = 'qed: ;'
+
+export function isUnwritten(source: string): boolean {
+  const proof = proofRange(source)
+  return proof !== undefined && /^qed\s*:\s*;$/.test(source.slice(proof.from, proof.to).replace(/\/\/.*/g, '').trim())
+}
+
+/** 只有換行和縮排不同時也算相同，例如從清單裡移到外面。 */
+export function isSameSource(a: string, b: string): boolean {
+  const normalize = (source: string) => source.replace(/\s*\n\s*/g, '\n')
+  return normalize(a) === normalize(b)
+}
+
 /** 名稱和敘述的原始碼，不含開頭的 theorem。每個 term 最多有 limit 個 symbol，其餘以 "…" 代替。 */
 export function writeStatement(name: string, { dvars, hyps, concl }: StatementDetail, limit?: number): string {
   const distinct = dvars.map((group) => group.map((variable) => variable.name).join(' ')).join(', ')

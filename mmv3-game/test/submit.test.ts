@@ -106,18 +106,57 @@ test('只有地圖附的 derive 可以使用', () => {
   }
 })
 
-test('重複提交時略過相同的，內容不同要先移除', () => {
+test('重複提交時略過相同的，只有換行和縮排不同也算相同', () => {
   const { session } = run(newSession(map), `${a1i} var wff my.x() = "x";`)
   const again = run(session, `${a1i} var wff my.x() = "x"; ${a2i}`)
   assert.deepEqual([again.accepted, again.skipped, again.errors], [['a2i'], ['a1i', 'my.x'], []])
-  const changed = run(session, `${a1i.replace('0: ax-1', '0: ax-1 ')} type my.x #000000;`)
-  assert.deepEqual([changed.accepted, changed.skipped, changed.errors], [[], [], [['GAME_ACCEPTED', 'a1i'], ['GAME_ACCEPTED', 'my.x']]])
+  const lines = a1i.replaceAll('; ', ';\n')
+  const inList = `- 清單\n\n  \`\`\`mmv3\n  ${lines.replaceAll('\n', '\n    ')}\n  \`\`\`\n`
+  const moved = run(run(newSession(map), lines).session, inList, 'a.mmv3.md')
+  assert.deepEqual([moved.accepted, moved.replaced, moved.skipped], [[], [], ['a1i']])
+})
+
+test('還沒寫的證明不算錯誤，但是敘述仍然要相符', () => {
+  const empty = (source: string) => source.replace(/\{[^{}]*\}$/, '{\n  // 先想一下\n  qed: ;\n}')
+  const { accepted, unwritten, errors, messages } = run(newSession(map), `${empty(a1i)} ${a2i} ${syl} ${empty(syl).replace('syl', 'my.t')}`)
+  assert.deepEqual([accepted, unwritten, errors], [['a2i'], ['a1i', 'my.t'], [['UNKNOWN_STATEMENT', 'a1i']]])
+  assert.match(messages[0]!, /"a1i" has not been proved yet/)
+  const wrong = run(newSession(map), `${empty(a1i).replace('imp ps ph', 'imp ph ph')} ${empty(a2i).replace('a2i', 'nope')}`)
+  assert.deepEqual([wrong.unwritten, wrong.errors], [[], [['GAME_STATEMENT', 'a1i'], ['GAME_NAME', 'nope']]])
+  // 已經證明的不受影響
+  const again = run(run(newSession(map), a1i).session, empty(a1i))
+  assert.deepEqual([again.unwritten, again.replaced, again.session.accepted.length], [[], [], 1])
+})
+
+test('附證明的定理要先證明它引用的，不算錯誤', () => {
+  const given = makeMap([base, a1i, a2i, `// @given\n${syl}`, 'theorem t() { imp ph ps, imp ps ch } = imp ph ch: by { qed: syl[..] !0 !1; }'])
+  const last = given.theorems.get('t')!.source
+  const early = run(newSession(given), `${a2i} ${syl} ${last}`)
+  assert.deepEqual([early.accepted, early.locked, early.errors], [['a2i'], [{ name: 'syl', needs: ['a1i'] }], [['UNKNOWN_STATEMENT', 'syl']]])
+  assert.match(early.messages[0]!, /"syl" has not been proved yet/)
+  assert.deepEqual(run(early.session, `${a1i} ${syl}`).accepted, ['a1i', 'syl'])
+  // 改過的就是玩家自己的，而且不會被地圖附的證明換掉
+  const own = run(newSession(given), syl.replace('0:', '// 我的\n0:'))
+  assert.deepEqual([own.locked, own.errors], [[], [['UNKNOWN_STATEMENT', 'a1i'], ['UNKNOWN_STATEMENT', 'a2i']]])
+  const kept = run(run(newSession(given), sylAlone).session, syl)
+  assert.deepEqual([kept.skipped, kept.replaced, kept.session.accepted[0]!.source], [['syl'], [], sylAlone])
+})
+
+test('略過和地圖相同的 type、symbol 和 axiom，但是不能修改', () => {
+  const page = `${base}${a1i}`
+  const same = run(newSession(map), page)
+  assert.deepEqual([same.accepted, same.skipped, same.errors], [['a1i'], [], []])
+  const changed = run(newSession(map), page.replace('$0 > $1', '$1 < $0').replace('axiom ax-1() {}', 'axiom ax-1() { ph }'))
+  assert.deepEqual([changed.accepted, changed.errors], [['a1i'], [['GAME_NAME', 'imp'], ['GAME_AXIOM', 'ax-1']]])
+  assert.match(changed.messages[0]!, /"imp" belongs to the map/)
 })
 
 test('不同種類的宣告也不能同名', () => {
   const theorem = a1i.replace('a1i', 'my.x')
-  const { accepted, errors } = run(newSession(map), `var wff my.x() = "x"; ${theorem}`)
+  const { accepted, errors, session } = run(newSession(map), `var wff my.x() = "x"; ${theorem}`)
   assert.deepEqual([accepted, errors], [['my.x'], [['DUPLICATE_NAME', 'my.x']]])
+  const later = run(session, theorem)
+  assert.deepEqual([later.replaced, later.errors], [[], [['DUPLICATE_NAME', 'my.x']]])
 })
 
 test('證明有錯時使用核心的錯誤，而且只回報一次', () => {

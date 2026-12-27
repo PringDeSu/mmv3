@@ -1,10 +1,13 @@
 #!/usr/bin/env node
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { relative } from 'node:path'
 import { parseArgs } from 'node:util'
 import type { StatementDetail } from 'mmv3'
-import { createSave, Failure, formatDiagnostics, isSystemError, openSave, readMap, writeFolder, writeSave, writeUpdate } from './disk.ts'
 import {
-  environment, exportBook, progress, readPage, remove, replace, submit, updateMap, writeStatement, type MapTheorem, type Session,
+  createSave, Failure, findPulled, formatDiagnostics, isSystemError, openSave, readMap, workPath, writeFolder, writeNew, writeSave, writeUpdate,
+} from './disk.ts'
+import {
+  environment, exportBook, findDeclaration, progress, pullPage, readPage, remove, submit, updateMap, writeStatement, type MapTheorem, type Session,
 } from './index.ts'
 
 // exit code：0 成功、1 有宣告沒通過或沒有做到、2 用法錯誤或讀不到檔案
@@ -15,15 +18,15 @@ const USAGE = `usage: mmv3-game <command>
   status                     what is proved, and what is left
   read [file]                read the map, without the proofs of the goals you have not proved yet
   show [name]                everything you can use, or one theorem in full
-  submit <file>...           add your declarations from .mmv3 or .mmv3.md files
+  pull <name|file> [output]  copy the file with a theorem to work/, for you to write the proofs
+  submit <file>...           add or replace your declarations, from .mmv3 or .mmv3.md files [--apply]
   remove <name>              remove one of your declarations
-  replace <name> <file>      replace one of your declarations [--apply]
   update [map]               move to the new version of the map [--apply]
   export <folder>            write everything as a book
 
 Run every command except "new" in the folder of the game.
-update only says what would change until you add --apply. So does replace,
-if any of your other declarations would no longer hold.`
+update only says what would change until you add --apply. So does submit,
+if a replacement means that any of your other declarations no longer hold.`
 
 const SHOW_LIMIT = 1000       // 每個 term 最多顯示幾個 symbol。Term 展開後可能指數成長
 
@@ -39,7 +42,7 @@ const commands: Record<string, Command> = {
     run: ([path, folder]) => {
       const { source, map } = readMap(path!)
       const { session } = createSave(folder!, source, map)
-      print(`started in ${folder}`, score(session), `cd there and try "status" and "read"`)
+      print(`started in ${folder}`, score(session), `cd there, use "status" to see the goals, and "pull" to start on one`)
       return true
     },
   },
@@ -106,21 +109,57 @@ const commands: Record<string, Command> = {
     },
   },
 
+  pull: {
+    args: [1, 2],
+    run: ([target, output]) => {
+      const save = openSave('.')
+      const { theorems, files } = save.session.map
+      const theorem = theorems.get(target!)
+      const file = theorem?.file ?? target!
+      if (!files.has(file)) throw new Failure(`there is no "${target}" in the map; use "status" or "read" to list what there is`, 2)
+      const page = pullPage(save.session, file)
+      if (page === undefined) {
+        print(`"${file}" has nothing to prove; use "read" to read it`)
+        return false
+      }
+      const path = output ?? workPath(save, file)
+      if (isMarkdown(path) !== isMarkdown(file)) throw new Failure(`"${path}" must end with "${isMarkdown(file) ? '.mmv3.md' : '.mmv3'}", like the file in the map`, 2)
+
+      const isNew = writeNew(path, page)
+      const source = isNew ? page : readFileSync(path, 'utf8')
+      const range = theorem && findDeclaration(file, source, theorem.name)
+      print(`${isNew ? '' : 'already there: '}${relative('.', path)}${range ? `:${source.slice(0, range.from).split('\n').length}` : ''}`)
+      return true
+    },
+  },
+
   submit: {
     args: [1, Infinity],
-    run: (paths) => {
+    apply: true,
+    run: (paths, apply) => {
       const save = openSave('.')
       const drafts = paths.map((path) => [path, readDraft(path)] as const)
+      const waitingBefore = new Set(save.session.pending.map(({ name }) => name))
       let ok = true
       for (const [path, source] of drafts) {
-        const { session, accepted, skipped, restored, diagnostics } = submit(save.session, path, source)
+        const { session, diagnostics, ...result } = submit(save.session, path, source)
         save.session = session
-        if (accepted.length !== 0) print(`accepted: ${accepted.join(', ')}`)
-        if (restored.length !== 0) print(`no longer waiting: ${restored.join(', ')}`)
-        if (skipped.length !== 0) print(`already accepted: ${skipped.join(', ')}`)
+        printNames('accepted', result.accepted)
+        printNames('replaced', result.replaced)
+        printNames('no longer waiting', result.restored)
+        printNames('already accepted', result.skipped)
+        printNames('not written yet', result.unwritten)
+        for (const { name, needs } of result.locked) print(`${name} needs these first: ${needs.join(', ')}`)
         if (diagnostics.length !== 0) print(formatDiagnostics(diagnostics, () => source))
-        if (accepted.length + skipped.length + diagnostics.length === 0) print(`${path}: nothing to submit`)
+        if ([result.accepted, result.replaced, result.skipped, result.unwritten, result.locked, diagnostics].every(({ length }) => length === 0)) {
+          print(`${path}: nothing to submit`)
+        }
         ok &&= diagnostics.length === 0
+      }
+      const waiting = save.session.pending.filter(({ name }) => !waitingBefore.has(name))
+      if (waiting.length !== 0) {
+        print(`these no longer hold, and wait until they do: ${list(waiting)}`)
+        if (!confirmed(apply)) return ok
       }
       writeSave(save)
       print(score(save.session))
@@ -143,29 +182,6 @@ const commands: Record<string, Command> = {
     },
   },
 
-  replace: {
-    args: [2, 2],
-    apply: true,
-    run: ([name, path], apply) => {
-      const save = openSave('.')
-      const source = readDraft(path!)
-      const result = replace(save.session, name!, path!, source)
-      if (!result.ok) {
-        print(result.reason === 'not-found' ? `you have no "${name}"`
-          : result.reason === 'not-in-source' ? `there is no "${name}" in ${path}`
-          : formatDiagnostics(result.diagnostics, () => source))
-        return false
-      }
-      if (result.waiting.length !== 0) {
-        print(`these no longer hold, and wait until they do: ${result.waiting.join(', ')}`)
-        if (!confirmed(apply)) return true
-      }
-      writeSave({ ...save, session: result.session })
-      print(`replaced: ${name}`, score(result.session))
-      return true
-    },
-  },
-
   update: {
     args: [0, 1],
     apply: true,
@@ -178,13 +194,16 @@ const commands: Record<string, Command> = {
         return true
       }
       const { session, added, renamed, reopened, waiting } = updateMap(save.session, map)
-      if (added.length !== 0) print(`new theorems: ${added.join(', ')}`)
+      printNames('new theorems', added)
       for (const [from, to] of renamed) print(`renamed: ${from} -> ${to}`)
-      if (reopened.length !== 0) print(`to prove again: ${reopened.join(', ')}`)
-      if (waiting.length !== 0) print(`waiting until they hold again: ${waiting.join(', ')}`)
+      printNames('to prove again', reopened)
+      printNames('waiting until they hold again', waiting)
+      const { refreshed, kept } = findPulled(save, session)
+      printNames('pulled files that follow the map', [...refreshed.keys()].map((file) => relative('.', workPath(save, file))))
+      printNames('pulled files you have changed, so they stay as they are', kept.map((file) => relative('.', workPath(save, file))))
       print(`${score(save.session)} -> ${score(session)}`)
       if (!confirmed(apply)) return true
-      writeUpdate({ ...save, source, session })
+      writeUpdate({ ...save, source, session }, refreshed)
       print('updated; the previous game is in backup/')
       return true
     },
@@ -206,6 +225,10 @@ function print(...lines: string[]): void {
   for (const line of lines) console.log(line)
 }
 
+function printNames(label: string, names: readonly string[]): void {
+  if (names.length !== 0) print(`${label}: ${names.join(', ')}`)
+}
+
 function score(session: Session): string {
   const { proved, total } = progress(session)
   return `${proved}/${total} goals proved${proved === total && total !== 0 ? ', the map is complete!' : ''}`
@@ -225,8 +248,12 @@ function confirmed(apply: boolean): boolean {
 }
 
 function readDraft(path: string): string {
-  if (!/\.mmv3(\.md)?$/.test(path)) throw new Failure(`"${path}" must be a .mmv3 or .mmv3.md file`, 2)
+  if (!isMarkdown(path) && !path.endsWith('.mmv3')) throw new Failure(`"${path}" must be a .mmv3 or .mmv3.md file`, 2)
   return readFileSync(path, 'utf8')
+}
+
+function isMarkdown(path: string): boolean {
+  return path.endsWith('.mmv3.md')
 }
 
 function isSameFiles(a: ReadonlyMap<string, string>, b: ReadonlyMap<string, string>): boolean {

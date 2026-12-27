@@ -10,7 +10,9 @@ import { proofRange, toPlain } from './source.ts'
 export const PLAYER_PREFIX = 'my.'
 
 export interface GameMap {
-  /** 所有的 type、變數、symbol 和 axiom，是可以獨立檢查的 .mmv3 原始碼。 */
+  /** 所有的 type、變數、symbol 和 axiom，依書的順序。 */
+  basics: readonly Basic[]
+  /** 全部的 basics，是可以獨立檢查的 .mmv3 原始碼。 */
   base: string
   /** 設定檔的 macros，原樣交給核心。沒有設定檔時是空的。 */
   macros: unknown
@@ -21,9 +23,16 @@ export interface GameMap {
   files: ReadonlyMap<string, string>
 }
 
+export interface Basic {
+  name: string
+  kind: Declaration['kind']
+  source: string
+}
+
 export interface MapTheorem {
   name: string
   file: string
+  range: Range                // 在 file 裡的位置
   /** Include 這個檔案的章節檔。沒有的話是檔案自己。 */
   chapter: string
   /** 地圖有附證明，玩家可以直接提交。否則是目標，只有名稱和敘述可以給玩家看，source 和 statement.proof 是答案。 */
@@ -62,10 +71,13 @@ export function loadMap(entry: string, read: ReadFile): LoadResult {
   const sourceOf = ({ file, range }: Declaration) => plain.get(file)!.slice(range.from, range.to)
   const isTheorem = ({ kind }: Declaration) => kind === 'theorem'
   const chapters = findChapters(files)
+  const basics = result.declarations.filter((declaration) => !isTheorem(declaration))
+    .map((declaration): Basic => ({ name: declaration.name!, kind: declaration.kind, source: sourceOf(declaration) }))
   return {
     ok: true,
     map: {
-      base: result.declarations.filter((declaration) => !isTheorem(declaration)).map((declaration) => `${sourceOf(declaration)}\n`).join(''),
+      basics,
+      base: basics.map(({ source }) => `${source}\n`).join(''),
       macros: isSettings ? readMacros(files.get(path)!) : {},
       theorems: new Map(result.declarations.filter(isTheorem).map((declaration) => {
         // 書通過了檢查，所以一定有名稱和完整的敘述
@@ -77,6 +89,7 @@ export function loadMap(entry: string, read: ReadFile): LoadResult {
         return [name, {
           name,
           file,
+          range,
           chapter: chapters.get(file) ?? file,
           given: derived !== undefined || given.has(positionKey(file, range.from)),
           source,

@@ -53,7 +53,7 @@ function snapshot(folder: string): Record<string, string> {
 test('用核心的 macro-book 玩到 100%，匯出的書能通過檢查', (t) => {
   const { root, run, runIn, core, write } = setup(t)
   assert.deepEqual(runIn('.', 'new', MACRO_BOOK, 'game'), {
-    status: 0, out: ['started in game', '0/3 goals proved', 'cd there and try "status" and "read"'], err: '',
+    status: 0, out: ['started in game', '0/3 goals proved', 'cd there, use "status" to see the goals, and "pull" to start on one'], err: '',
   })
   assert.deepEqual(run('status').out, [
     'ch1/chapter.mmv3.md: 0/2',
@@ -86,26 +86,23 @@ test('用核心的 macro-book 玩到 100%，匯出的書能通過檢查', (t) =>
 })
 
 test('沒通過的宣告標出位置，其他的照常接受', (t) => {
-  const { run, write, read } = start(t, {
-    'game/draft.mmv3.md': `說明\n\n\`\`\`mmv3\n${a1i}\naxiom my.c() {} = ph;\n  ${syl}\n\`\`\`\n`,
+  const { run, read } = start(t, {
+    'game/draft.mmv3.md': `說明\n\n\`\`\`mmv3\n${a1i}\naxiom my.c() {} = ph;\n  ${syl.replace('syl', 'my.s')}\n${syl}\n\`\`\`\n`,
     'game/empty.mmv3': '// 還沒寫',
   })
   assert.deepEqual(run('submit', 'draft.mmv3.md', 'empty.mmv3'), {
     status: 1,
     out: [
       'accepted: a1i',
+      'syl needs these first: a2i',
       'draft.mmv3.md:5:7: GAME_AXIOM: only the map can declare axioms',
-      'draft.mmv3.md:6:82: UNKNOWN_STATEMENT: "a2i" has not been proved yet',
+      'draft.mmv3.md:6:83: UNKNOWN_STATEMENT: "a2i" has not been proved yet',
       'empty.mmv3: nothing to submit',
       '1/2 goals proved',
     ],
     err: '',
   })
   assert.equal(read('game/accepted.mmv3').trim(), a1i)
-  write({ 'game/draft.mmv3.md': `\`\`\`mmv3\n${a1i.replace('0: ax-1[..];', '1: ax-1[..];').replace('@0', '@1')}\n\`\`\`` })
-  const again = run('submit', 'draft.mmv3.md')
-  assert.equal(again.status, 1)
-  assert.match(again.out[0]!, /^draft\.mmv3\.md:2:9: GAME_ACCEPTED: /)
 })
 
 test('read 和 show 不顯示還沒證明的目標的證明', (t) => {
@@ -145,37 +142,80 @@ test('show 會寫出 derive 的敘述', (t) => {
 })
 
 test('移除和替換，會讓其他宣告不成立時要先確認', (t) => {
-  const { root, run, write } = start(t, {
-    'game/k.mmv3': 'theorem my.k() {} = imp ph (imp ps ph): by { qed: ax-1[..]; }\ntheorem a1i() { ph } = imp ps ph: by { 0: my.k[..]; qed: ax-mp !0 @0; }',
-  })
+  const helper = 'theorem my.k() {} = imp ph (imp ps ph): by { qed: ax-1[..]; }'
+  const { root, run, write } = start(t, { 'game/k.mmv3': `${helper}\n${a1i.replace('ax-1', 'my.k')}` })
   assert.equal(run('submit', 'k.mmv3').status, 0)
   assert.deepEqual(run('remove', 'my.k'), { status: 1, out: ['"my.k" is used by a1i; remove them first'], err: '' })
   assert.deepEqual(run('remove', 'nope'), { status: 1, out: ['you have no "nope"'], err: '' })
 
   // 不影響其他宣告的，直接替換
   write({ 'game/new.mmv3': a1i })
-  assert.deepEqual(run('replace', 'a1i', 'new.mmv3'), { status: 0, out: ['replaced: a1i', '1/2 goals proved'], err: '' })
-  assert.equal(run('replace', 'a1i', 'k.mmv3').status, 0)
-  assert.deepEqual(run('replace', 'my.k', 'new.mmv3'), { status: 1, out: ['there is no "my.k" in new.mmv3'], err: '' })
-  assert.deepEqual(run('replace', 'my.z', 'new.mmv3'), { status: 1, out: ['you have no "my.z"'], err: '' })
-  write({ 'game/new.mmv3': 'theorem my.k() {} = ph: by { qed: nope; }' })
-  assert.deepEqual(run('replace', 'my.k', 'new.mmv3'), { status: 1, out: ['new.mmv3:1:35: UNKNOWN_STATEMENT: unknown statement "nope"'], err: '' })
+  assert.deepEqual(run('submit', 'new.mmv3'), { status: 0, out: ['replaced: a1i', '1/2 goals proved'], err: '' })
+  assert.deepEqual(run('submit', 'k.mmv3'), { status: 0, out: ['replaced: a1i', 'already accepted: my.k', '1/2 goals proved'], err: '' })
 
-  write({ 'game/new.mmv3': 'theorem my.k() { ph } = ph: by { 0: ax-1[ps: ph, ..]; 1: ax-mp !0 @0; qed: ax-mp !0 @1; }' })
+  write({ 'game/new.mmv3': 'theorem my.k() { ph } = ph: by { 0: ax-1[ps: ph, ..]; 1: ax-mp !0 @0; qed: ax-mp !0 @1; }', 'game/a2i.mmv3': a2i })
   const before = snapshot(join(root, 'game'))
-  assert.deepEqual(run('replace', 'my.k', 'new.mmv3'), {
-    status: 0, out: ['these no longer hold, and wait until they do: a1i', 'nothing is changed yet; add --apply to do it'], err: '',
+  assert.deepEqual(run('submit', 'new.mmv3', 'a2i.mmv3'), {
+    status: 0, out: ['replaced: my.k', 'accepted: a2i', 'these no longer hold, and wait until they do: a1i', 'nothing is changed yet; add --apply to do it'], err: '',
   })
   assert.deepEqual(snapshot(join(root, 'game')), before)
-  assert.deepEqual(run('replace', 'my.k', 'new.mmv3', '--apply').out.slice(1), ['replaced: my.k', '0/2 goals proved'])
+  // 後面的檔案補上了，就不用確認
+  assert.deepEqual(run('submit', 'new.mmv3', 'k.mmv3').out, ['replaced: my.k', 'accepted: a1i', 'replaced: my.k', '1/2 goals proved'])
+  assert.deepEqual(run('submit', 'new.mmv3', '--apply').out.at(-1), '0/2 goals proved')
   assert.deepEqual(run('status').out.slice(-3), ['your own declarations: 1', 'waiting: a1i', '0/2 goals proved'])
-  assert.deepEqual(run('show', 'a1i').out.slice(0, 3), [
-    '// waiting until it holds again', 'theorem a1i() { ph } = imp ps ph: by { 0: my.k[..]; qed: ax-mp !0 @0; }', '// 1.mmv3.md',
-  ])
+  assert.deepEqual(run('show', 'a1i').out.slice(0, 3), ['// waiting until it holds again', a1i.replace('ax-1', 'my.k'), '// 1.mmv3.md'])
 
   // 換回來之後自動恢復
-  assert.equal(run('replace', 'my.k', 'k.mmv3').out.at(-1), '1/2 goals proved')
+  write({ 'game/k.mmv3': helper })
+  assert.deepEqual(run('submit', 'k.mmv3').out, ['replaced: my.k', 'no longer waiting: a1i', '1/2 goals proved'])
   assert.deepEqual(run('remove', 'a1i'), { status: 0, out: ['removed: a1i', '0/2 goals proved'], err: '' })
+})
+
+test('拉出一個檔案，寫完再提交', (t) => {
+  const { run, runIn, read, write } = start(t)
+  const work = join('work', '1.mmv3.md')
+  assert.deepEqual(run('pull', 'a2i'), { status: 0, out: [`${work}:7`], err: '' })
+  const page = read('game/work/1.mmv3.md')
+  assert.equal(page, book['book/1.mmv3.md'].replace(/0: ax-1.*;/, 'qed: ;').replace(/0: ax-2.*;/, 'qed: ;'))
+  assert.deepEqual(run('submit', work), { status: 0, out: ['not written yet: a1i, a2i', 'syl needs these first: a1i, a2i', '0/2 goals proved'], err: '' })
+
+  // 只寫完一個，並改了說明
+  const written = page.replace('qed: ;', '0: ax-1[..]; qed: ax-mp !0 @0;').replace('很難：', '不難：\n')
+  write({ 'game/work/1.mmv3.md': written })
+  assert.deepEqual(run('submit', work).out, ['accepted: a1i', 'not written yet: a2i', 'syl needs these first: a2i', '1/2 goals proved'])
+
+  // 不會覆蓋，只說在哪裡
+  assert.deepEqual(run('pull', 'syl'), { status: 0, out: [`already there: ${work}:15`], err: '' })
+  assert.deepEqual(runIn('game/work', 'pull', '1.mmv3.md'), { status: 0, out: ['already there: 1.mmv3.md'], err: '' })
+  assert.equal(read('game/work/1.mmv3.md'), written)
+
+  // 拉到別的地方，已經證明的使用玩家的證明
+  assert.deepEqual(run('pull', 'a1i', 'again.mmv3.md').out, ['again.mmv3.md:6'])
+  assert.equal(read('game/again.mmv3.md'), page.replace('qed: ;', '0: ax-1[..]; qed: ax-mp !0 @0;'))
+  assert.deepEqual(run('pull', 'a1i', 'a.mmv3'), { status: 2, out: [''], err: '"a.mmv3" must end with ".mmv3.md", like the file in the map' })
+
+  assert.deepEqual(run('pull', 'base.mmv3'), { status: 1, out: ['"base.mmv3" has nothing to prove; use "read" to read it'], err: '' })
+  for (const name of ['nope', '../game.json', 'my.k']) assert.equal(run('pull', name).status, 2)
+})
+
+test('更新地圖時，沒有改過的拉出來的檔案跟著更新', (t) => {
+  const { run, write, read } = start(t, {
+    'book/book.mmv3': 'include "./base.mmv3", "./1.mmv3.md", "./2.mmv3", "./3.mmv3";',
+    'book/2.mmv3': sylAlone.replace('syl', 'x2'),
+    'book/3.mmv3': sylAlone.replace('syl', 'x3'),
+  })
+  for (const name of ['a1i', 'x2', 'x3']) assert.equal(run('pull', name).status, 0)
+  const mine = `// 我的筆記\n${read('game/work/2.mmv3')}`
+  write({ 'game/work/2.mmv3': mine })
+  // 作者改了前兩個的說明
+  write({ 'book/1.mmv3.md': book['book/1.mmv3.md'].replace('很難', '不難'), 'book/2.mmv3': `// 新的說明\n${sylAlone.replace('syl', 'x2')}` })
+  const changes = [`pulled files that follow the map: ${join('work', '1.mmv3.md')}`, `pulled files you have changed, so they stay as they are: ${join('work', '2.mmv3')}`]
+  const old = read('game/work/1.mmv3.md')
+  assert.deepEqual(run('update').out.slice(0, 2), changes)
+  assert.equal(read('game/work/1.mmv3.md'), old)
+  assert.deepEqual(run('update', '--apply').out.slice(0, 2), changes)
+  assert.equal(read('game/work/1.mmv3.md'), old.replace('很難', '不難'))
+  assert.equal(read('game/work/2.mmv3'), mine)
 })
 
 test('更新地圖，加上 --apply 才會改變存檔', (t) => {
