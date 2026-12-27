@@ -79,7 +79,10 @@ function update(page: HTMLElement, html: string): void {
 
 /** 標出原檔第 line 行的內容，看不到時捲動過去。 */
 function follow(page: HTMLElement, line: number): void {
-  const current = [...page.querySelectorAll<HTMLElement>('[data-line]')].findLast(({ dataset }) => Number(dataset.line) <= line)
+  const found = [...page.querySelectorAll<HTMLElement>('[data-line]')].findLast(({ dataset }) => Number(dataset.line) <= line)
+  // 收合起來的看不到，改標出最外層的那一個
+  let current = found
+  for (let node = found?.parentElement; node && node !== page; node = node.parentElement) if (node instanceof HTMLDetailsElement && !node.open) current = node
   page.querySelector('.current')?.classList.remove('current')
   current?.classList.add('current')
 

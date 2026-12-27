@@ -32,6 +32,35 @@ test('設定檔維持原樣，沒有卡片', () => {
   assert.equal(toHtml(checkFrom(path, () => '{ "<b>": 1 }')!, path, 'zh'), '<pre><code>{ &quot;&lt;b&gt;&quot;: 1 }</code></pre>')
 })
 
+test('<details> 可以收合，其他的 HTML 仍然是文字', () => {
+  /** 只留下 <details> 和 <summary>，以及跳脫後的文字。 */
+  const shown = (source: string) => render(source).replace(/<div[^]*?<\/div>\n?/, '').replace(/<(?!\/?(details|summary)\b)[^>]*>/g, '').replace(/\n/g, ' ').replace(/ +/g, ' ').trim()
+  const hint = '<details>\n<summary>提示 <b>x</b></summary>\n\n**內容**\n\n</details>'
+  assert.equal(shown(hint), '<details> <summary>提示 &lt;b&gt;x&lt;/b&gt;</summary> 內容 </details>')
+  assert.equal(shown(`> ${hint.replaceAll('\n', '\n> ')}`), shown(hint))
+  assert.equal(shown('<DETAILS>\n\na\n\n<details>\n\nb\n\n</details>\n\n</DETAILS>'), '<details> a <details> b </details> </details>')
+  // 有屬性時不使用
+  assert.equal(shown('<details ontoggle=alert(1) open>\n\na\n\n</details>'), '&lt;details ontoggle=alert(1) open&gt; a &lt;/details&gt;')
+})
+
+test('沒有成對的 <details> 不會藏住後面的內容', () => {
+  const card = block('axiom shown() {} = ph;')
+  for (const source of [
+    `<details>\n\na\n\n${card}`,
+    `</details>\n\n${card}`,
+    `- <details>\n\n${card}\n</details>\n`,                   // 一個在清單裡，一個在外面
+    `- <details>\n- b\n\n  </details>\n\n${card}`,             // 在不同的項目裡
+    `<details>\n\n<!-- 註解 --></details>\n\n${card}`,         // 註解的那一行不會顯示
+    `<details>\n\n\`\`\`text\n</details>\n\`\`\`\n\n${card}`,
+  ]) {
+    const html = render(source).replace(/<details class="mmv3[^]*?<\/details>/g, '')
+    assert.doesNotMatch(html, /<\/?details>/, source)
+    assert.match(html, /id="mmv3-shown"/, source)
+  }
+  // 沒有關閉的 <summary> 是文字，外面的 <details> 仍然成對
+  assert.match(render('<details>\n<summary>提示\n\na\n\n</details>'), /<details>\n&lt;summary&gt;提示[^]*<\/details>/)
+})
+
 test('不會執行檔案裡的 HTML 和 script', () => {
   const html = render(`<img src=x onerror=alert(1)>\n\n文字 <img src=x onerror=alert(2)>\n\n<script>alert(3)</script>\n\n[a](javascript:alert(4)) <javascript:alert(5)>\n
 $\\href{javascript:alert(6)}{x}$ $\\htmlData{x=1}{x}$ $\\includegraphics{https://a.org/x.png}$

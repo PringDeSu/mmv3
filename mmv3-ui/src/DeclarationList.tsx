@@ -1,5 +1,5 @@
 import { toJson, type JsonDeclaration } from 'mmv3'
-import type { Check } from 'mmv3-view'
+import type { Check, Mark } from 'mmv3-view'
 import { useDeferredValue, useMemo, useRef, useState } from 'react'
 import { searchDeclarations, useLastCheck, visibleDeclarations } from './check.ts'
 import { DistinctVariables, Outcome, Sentence, TypeColor } from './display.tsx'
@@ -55,7 +55,7 @@ export default function DeclarationList({ check, file, isOpen, onToggle, onOpen 
           <p className="text-body-secondary">{prefix === '' ? text.nothingVisible : text.noMatch(prefix)}</p>
         )}
         <table className="declarations table table-sm mb-2">
-          <tbody>{rows.map((declaration, i) => <Row key={i} declaration={declaration} checked={check !== undefined} onOpen={onOpen} />)}</tbody>
+          <tbody>{rows.map((declaration, i) => <Row key={i} declaration={declaration} mark={last?.mark?.(declaration)} checked={check !== undefined} onOpen={onOpen} />)}</tbody>
         </table>
         {found.length > limit && (
           <button className="btn btn-sm btn-outline-secondary w-100 mb-2" onClick={() => setLimit(limit + STEP)}>
@@ -67,7 +67,7 @@ export default function DeclarationList({ check, file, isOpen, onToggle, onOpen 
   )
 }
 
-function Row({ declaration, checked, onOpen }: { declaration: JsonDeclaration; checked: boolean } & Pick<Props, 'onOpen'>) {
+function Row({ declaration, mark, checked, onOpen }: { declaration: JsonDeclaration; mark: Mark | undefined; checked: boolean } & Pick<Props, 'onOpen'>) {
   const { file, kind, name, nameRange, ok, type, symbol, statement } = declaration
   return (
     <tr>
@@ -94,7 +94,7 @@ function Row({ declaration, checked, onOpen }: { declaration: JsonDeclaration; c
           </>
         )}
       </td>
-      <td>{checked && <Outcome ok={ok} />}</td>
+      <td>{checked && <Outcome ok={ok} mark={mark} />}</td>
     </tr>
   )
 }

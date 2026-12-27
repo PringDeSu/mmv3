@@ -1,5 +1,5 @@
 import katexMath from '@vscode/markdown-it-katex'
-import MarkdownIt from 'markdown-it'
+import MarkdownIt, { type Token } from 'markdown-it'
 import { normalizePath, syntaxTree } from 'mmv3'
 // 名稱是 use 開頭時，lint 會以為是 React Hook
 import { isSource, toPage, useMmv3 as addMmv3, type Check, type Language, type Page } from 'mmv3-view'
@@ -17,7 +17,42 @@ export function toHtml(check: Check, path: string, language: Language): string {
   return page.cards.map(({ html }) => html).join('')
 }
 
-/** 選項和 VS Code 內建的預覽相同，除了不能使用 HTML。 */
+/** 不會顯示，和一般的 Markdown 相同。 */
+const isComment = (html: string) => /^\s*<!--/.test(html)
+
+/** 可以使用的 HTML 標籤。不能有屬性，否則 ontoggle 之類的可以執行程式。 */
+const TAG = /<(\/?)(details|summary)>/gi
+
+/**
+ * 每個 html_block 裡，哪些標籤有成對。沒有成對的顯示成文字，否則少了 </details> 時，後面的卡片會全部藏起來。
+ * 一對的兩邊要在同一層，例如不能一個在清單裡、一個在外面。
+ */
+function findPairs(tokens: readonly Token[]): Map<Token, Set<number>> {
+  const pairs = new Map<Token, Set<number>>()
+  let open: { token: Token; index: number; tag: string }[] = []
+  for (const token of tokens) {
+    // 離開清單或引用時，裡面沒有關閉的就不會有另一半了
+    if (token.nesting === -1) open = open.filter((start) => start.token.level <= token.level)
+    if (token.type !== 'html_block' || isComment(token.content)) continue
+    const found = new Set<number>()
+    pairs.set(token, found)
+    for (const { index, 1: close, 2: name } of token.content.matchAll(TAG)) {
+      const tag = name!.toLowerCase()
+      if (!close) {
+        open.push({ token, index, tag })
+        continue
+      }
+      const start = open.findLastIndex((start) => start.tag === tag && start.token.level === token.level)
+      if (start === -1) continue
+      pairs.get(open[start]!.token)!.add(open[start]!.index)
+      found.add(index)
+      open.length = start
+    }
+  }
+  return pairs
+}
+
+/** 選項和 VS Code 內建的預覽相同，除了只能使用 <details> 和 <summary>。 */
 function createMarkdown(): MarkdownIt {
   // html 不能設成 false：那樣會不認得註解，把藏在註解裡的區塊也顯示出來，但核心不會檢查它們
   const md = new MarkdownIt({ html: true, linkify: true })
@@ -25,9 +60,23 @@ function createMarkdown(): MarkdownIt {
   md.core.ruler.push('line', ({ tokens }) => {
     for (const token of tokens) if (token.map && token.nesting !== -1) token.attrSet('data-line', String(token.map[0]))
   })
-  md.renderer.rules.html_block = md.renderer.rules.html_inline = (tokens, i) => {
-    const { content } = tokens[i]!
-    return /^\s*<!--/.test(content) ? '' : md.utils.escapeHtml(content)
+  const { escapeHtml } = md.utils
+  md.renderer.rules.html_inline = (tokens, i) => (isComment(tokens[i]!.content) ? '' : escapeHtml(tokens[i]!.content))
+  md.core.ruler.push('details', ({ tokens }) => {
+    for (const [token, pairs] of findPairs(tokens)) token.meta = { pairs }
+  })
+  md.renderer.rules.html_block = (tokens, i) => {
+    const { content, meta } = tokens[i]!
+    if (isComment(content)) return ''
+    const { pairs } = meta as { pairs: ReadonlySet<number> }
+    let html = ''
+    let end = 0
+    for (const { 0: tag, 1: close, 2: name, index } of content.matchAll(TAG)) {
+      if (!pairs.has(index)) continue
+      html += `${escapeHtml(content.slice(end, index))}<${close}${name!.toLowerCase()}>`
+      end = index + tag.length
+    }
+    return html + escapeHtml(content.slice(end))
   }
   // 只有 https:// 開頭的才變成連結。.md 也是網域的結尾，否則 base.mmv3.md 會連到外面
   md.linkify.set({ fuzzyLink: false })

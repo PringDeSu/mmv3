@@ -1,34 +1,30 @@
 import { gutter, GutterMarker, MapMode, RangeSet, StateEffect, StateField, type EditorState } from '@uiw/react-codemirror'
+import type { Mark, Outcome } from 'mmv3-view'
+import { toMark, TONE_CLASSES } from './marks.ts'
 import type { Text } from './text.ts'
 
 // 行號前面的 ✓ 和 ✗，每個宣告一個
-
-interface Outcome {
-  line: number                // 從 0 開始
-  ok: boolean
-}
 
 class OutcomeMarker extends GutterMarker {
   // 跟著宣告的第一個字：在前面插入一行時一起往下，刪掉宣告時一起消失
   override startSide = 1
   override endSide = 1
   override mapMode = MapMode.TrackAfter
-  readonly ok: boolean
-  readonly title: string
-  constructor(ok: boolean, title: string) {
+  readonly mark: Mark
+  constructor(mark: Mark) {
     super()
-    this.ok = ok
-    this.title = title
+    this.mark = mark
   }
-  override eq(other: OutcomeMarker): boolean {
-    return this.ok === other.ok && this.title === other.title
+  override eq({ mark: { symbol, title, tone } }: OutcomeMarker): boolean {
+    return this.mark.symbol === symbol && this.mark.title === title && this.mark.tone === tone
   }
   override toDOM(): Node {
-    const mark = document.createElement('span')
-    mark.className = this.ok ? 'text-success' : 'text-danger'
-    mark.title = this.title
-    mark.textContent = this.ok ? '✓' : '✗'
-    return mark
+    const { symbol, title, tone } = this.mark
+    const shown = document.createElement('span')
+    shown.className = TONE_CLASSES[tone]
+    shown.title = title
+    shown.textContent = symbol
+    return shown
   }
 }
 
@@ -41,14 +37,14 @@ export const outcomeMarkers = StateField.define<RangeSet<OutcomeMarker>>({
 })
 
 /** outcomes 必須是檢查目前這份內容的結果，否則那一行可能不存在。 */
-export function showOutcomes({ doc }: EditorState, outcomes: readonly Outcome[], text: Text) {
-  const passed = new OutcomeMarker(true, text.passed)
-  const failed = new OutcomeMarker(false, text.failed)
-  return setMarkers.of(RangeSet.of(outcomes.map(({ line, ok }) => (ok ? passed : failed).range(doc.line(line + 1).from)), true))
+export function showOutcomes({ doc }: EditorState, outcomes: readonly Pick<Outcome, 'line' | 'ok' | 'mark'>[], text: Text) {
+  return setMarkers.of(RangeSet.of(outcomes.map(({ line, ok, mark }) => (
+    new OutcomeMarker(toMark(ok, mark, text)).range(doc.line(line + 1).from)
+  )), true))
 }
 
 export const outcomeGutter = [
   outcomeMarkers,
   // 沒有宣告時也保留寬度，畫面才不會左右移動
-  gutter({ class: 'outcomes', markers: ({ state }) => state.field(outcomeMarkers), initialSpacer: () => new OutcomeMarker(true, '') }),
+  gutter({ class: 'outcomes', markers: ({ state }) => state.field(outcomeMarkers), initialSpacer: () => new OutcomeMarker({ symbol: '✓', title: '', tone: 'ok' }) }),
 ]

@@ -1,5 +1,6 @@
 import type { JsonTerm } from 'mmv3'
-import { PROVABLE } from 'mmv3-view'
+import { PROVABLE, type Mark } from 'mmv3-view'
+import { toMark, TONE_CLASSES } from './marks.ts'
 import { useText } from './text.ts'
 import TeX from './TeX.tsx'
 
@@ -34,7 +35,7 @@ export function TypeColor({ color }: { color: string }) {
   )
 }
 
-export function Outcome({ ok }: { ok: boolean }) {
-  const text = useText()
-  return ok ? <span className="text-success" title={text.passed}>✓</span> : <span className="text-danger" title={text.failed}>✗</span>
+export function Outcome({ ok, mark }: { ok: boolean; mark?: Mark }) {
+  const { symbol, title, tone } = toMark(ok, mark, useText())
+  return <span className={TONE_CLASSES[tone]} title={title}>{symbol}</span>
 }
