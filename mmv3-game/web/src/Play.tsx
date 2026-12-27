@@ -2,32 +2,35 @@ import { useLastCheck } from 'mmv3-ui/check.ts'
 import DeclarationList from 'mmv3-ui/DeclarationList.tsx'
 import Editor, { type EditorHandle } from 'mmv3-ui/Editor.tsx'
 import { anchorPosition, resolveLink } from 'mmv3-ui/markdown.ts'
-import { isMarkdown } from 'mmv3-ui/path.ts'
+import { isMarkdown, splitExtension } from 'mmv3-ui/path.ts'
 import Preview from 'mmv3-ui/Preview.tsx'
 import { findDefinition, lineLocator, type Check } from 'mmv3-view'
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { ELSEWHERE, findDeclaration, submit, type SubmitResult } from '../../src/index.ts'
-import Contents from './Contents.tsx'
-import { countGoals, toPages, type GameStore } from './game.ts'
+import { ELSEWHERE, findDeclaration, remove, submit, type SubmitResult } from '../../src/index.ts'
+import { UserError } from './errors.ts'
+import { countGoals, toPages, type GameStore, type Step } from './game.ts'
 import type { PageProps } from './GamePage.tsx'
-import { useText } from './i18n.ts'
+import { useText, type Text } from './i18n.ts'
 import { countByFile, firstPage, toChapters, toOutline, type Chapter, type Quest } from './outline.ts'
+import { checkUnused, isOwn, listOwn, ownName, toOwnPath } from './ownFiles.ts'
 import ProgressBar from './ProgressBar.tsx'
 import Quests from './Quests.tsx'
 import { useSetting } from './settings.ts'
+import Sidebar, { Action } from './Sidebar.tsx'
 import { useCheck, type GameCheck } from './useCheck.ts'
 
 /** 打開一個檔案時，編輯器的游標要停在哪裡。預覽會跟著捲動。 */
 interface Location {
   path: string
   cursor?: number             // 沒有寫時是上次離開的位置
+  content?: string            // path 是 ELSEWHERE 時的內容，沒有寫時由預覽提供
 }
 
 /** 遊戲的主畫面。 */
 export default function Play({ store, tools, dark, vim, say }: PageProps & { store: GameStore }) {
   const text = useText()
   const game = useSyncExternalStore(store.subscribe, store.get)
-  const { session, work, canEdit } = game
+  const { session, work, past, canEdit } = game
   const { map } = session
 
   const pages = useMemo(() => toPages(session), [session])
@@ -36,12 +39,18 @@ export default function Play({ store, tools, dark, vim, say }: PageProps & { sto
   const counts = useMemo(() => countByFile(session), [session])
   const { proved, total } = useMemo(() => countGoals(session), [session])
 
-  // 第一次打開時，從第一個還沒證明的目標開始
-  const [open, setOpen] = useState(() => (
-    store.lastOpen !== undefined && pages.has(store.lastOpen) ? store.lastOpen : findNext(chapters)?.file ?? firstPage(map)
-  ))
-  const [elsewhere, setElsewhere] = useState('')              // 找不到檔案的宣告，每次打開時由預覽提供
-  const [target, setTarget] = useState<Omit<Location, 'path'>>({})
+  const [elsewhere, setElsewhere] = useState('')              // 找不到檔案的宣告，每次打開時決定
+  const contentOf = (path: string) => (path === ELSEWHERE ? elsewhere : work.get(path) ?? pages.get(path)?.content)
+  const [chosen, setChosen] = useState(store.lastOpen)
+  // 第一次打開時，從第一個還沒證明的目標開始。檔案刪除之後也是
+  const hasChosen = chosen !== undefined && contentOf(chosen) !== undefined
+  const open = hasChosen ? chosen : findNext(chapters)?.file ?? firstPage(map)
+  // 要記住，否則證明之後會自己跳到下一個
+  if (!hasChosen) setChosen(open)
+  const own = useMemo(() => listOwn(work.keys()), [work])
+  const pending = useMemo(() => session.pending.map(({ name }) => name), [session])
+  const accepted = useMemo(() => new Set(session.accepted.map(({ name }) => name)), [session])
+  const [target, setTarget] = useState<{ cursor?: number }>({})
   const [visited, setVisited] = useState<Location[]>([])      // 每次跳走之前的位置，最近的在最後
   const [line, setLine] = useState<number>()                  // 游標在第幾行。剛打開檔案，還不知道時是 undefined
   const [report, setReport] = useState<string>()              // 剛才提交的結果
@@ -58,9 +67,10 @@ export default function Play({ store, tools, dark, vim, say }: PageProps & { sto
     return () => void (document.title = before)
   }, [game.name])
 
-  const contentOf = (path: string) => (path === ELSEWHERE ? elsewhere : work.get(path) ?? pages.get(path)?.content)
   const content = contentOf(open)!
-  const readOnly = !canEdit || (pages.get(open)?.readOnly ?? true)
+  const readOnly = !canEdit || open === ELSEWHERE || pages.get(open)?.readOnly === true
+  // 和還沒改過時相同的話，重新開始不會改變任何東西
+  const canRestart = !readOnly && !isOwn(open) && content !== pages.get(open)!.content
   const check = useCheck({ session, work, pages, path: open, elsewhere, text })
   // 還沒證明的目標不能引用，它們在主線任務裡
   const usable = useMemo(() => check && {
@@ -74,24 +84,27 @@ export default function Play({ store, tools, dark, vim, say }: PageProps & { sto
     return last && line !== undefined ? questAt(last, open, line, names) : [...names][0]
   }, [last, open, line, chapters])
 
-  const show = ({ path, ...target }: Location) => {
-    if (path === ELSEWHERE) setElsewhere(check?.sources.get(ELSEWHERE) ?? elsewhere)
+  const show = ({ path, cursor, content }: Location) => {
+    if (path === ELSEWHERE) setElsewhere(content ?? check?.sources.get(ELSEWHERE) ?? elsewhere)
     else store.open(path)
-    setOpen(path)
-    setTarget(target)
+    setChosen(path)
+    setTarget({ cursor })
     setLine(undefined)
     setReport(undefined)
     setChapterPath(chapterOf(path)?.path ?? chapter?.path)
   }
   /** 和 show 相同，但之後可以跳回現在的位置。 */
   const jump = (location: Location) => {
-    if (location.path !== open || location.cursor !== cursor.current) setVisited([...visited, { path: open, cursor: cursor.current }])
+    if (location.path !== open || location.cursor !== cursor.current) {
+      setVisited([...visited, { path: open, cursor: cursor.current, ...(open === ELSEWHERE && { content: elsewhere }) }])
+    }
     show(location)
   }
-  const previous = visited.at(-1)
+  const previousIndex = visited.findLastIndex(({ path }) => contentOf(path) !== undefined)     // 略過已經刪除的檔案
+  const previous = visited[previousIndex]
   const goBack = () => {
     if (!previous) return false
-    setVisited(visited.slice(0, -1))
+    setVisited(visited.slice(0, previousIndex))
     show(previous)
     return true
   }
@@ -102,9 +115,12 @@ export default function Play({ store, tools, dark, vim, say }: PageProps & { sto
     if (found.path !== open || found.origin.from !== found.selection.from) jump({ path: found.path, cursor: found.selection.from })
     return true
   }
-  const openLink = (path: string, anchor: string) => {
-    const source = contentOf(path)
-    if (source === undefined) return say({ title: text.missingFile(path) })
+  const openLink = (target: string, anchor: string) => {
+    const sourceOf = (path: string) => check?.sources.get(path) ?? contentOf(path)
+    // 連結的路徑不會以 / 開頭，見 mmv3-ui 的 resolveLink
+    const path = sourceOf(target) === undefined ? `/${target}` : target
+    const source = sourceOf(path)
+    if (source === undefined) return say({ title: text.missingFile(target) })
     const cursor = anchorPosition(path, source, anchor)
     // 其他檔案沒有這個位置時從頭開始，和瀏覽器相同
     if (path !== open || cursor !== undefined) jump({ path, cursor: cursor ?? 0 })
@@ -121,6 +137,15 @@ export default function Play({ store, tools, dark, vim, say }: PageProps & { sto
     const range = findDeclaration(file, contentOf(file)!, name)
     jump({ path: file, ...(range && { cursor: range.from }) })
   }
+  /** 不再成立的宣告。找不到在哪個檔案時，直接顯示它的內容。 */
+  const openPending = (name: string) => {
+    const file = map.theorems.get(name)?.file
+    for (const path of [...(file === undefined ? [] : [file]), ...work.keys()]) {
+      const range = findDeclaration(path, contentOf(path)!, name)
+      if (range) return jump({ path, cursor: range.from })
+    }
+    jump({ path: ELSEWHERE, cursor: 0, content: `${session.pending.find((entry) => entry.name === name)!.source}\n` })
+  }
 
   const edit = useCallback((content: string) => {
     store.edit(open, content)
@@ -133,7 +158,7 @@ export default function Play({ store, tools, dark, vim, say }: PageProps & { sto
     const result = submit(session, open, content)
     if (countNew(result) === 0) return setReport(text.nothingToSubmit)
     const apply = () => {
-      store.apply(result.session)
+      store.apply(result.session, { kind: 'submit', names: [...result.accepted, ...result.replaced] })
       setReport(describe(result))
       const after = countGoals(result.session)
       if (after.proved === total && proved !== total) say({ title: text.complete, help: text.completeHelp(total) })
@@ -150,6 +175,64 @@ export default function Play({ store, tools, dark, vim, say }: PageProps & { sto
   const describe = ({ accepted, replaced, restored }: SubmitResult) => (
     [text.submitted([...accepted, ...replaced].join(', ')), ...(restored.length === 0 ? [] : [text.restored(restored.join(', '))])].join(' · ')
   )
+
+  const undo = () => {
+    const step = store.undo()
+    if (step) setReport(text.undone(step.names.join(', ')))
+  }
+  const removeName = (name: string) => {
+    const result = remove(session, name)
+    if (result.ok) {
+      store.apply(result.session, { kind: 'remove', names: [name] })
+      setReport(text.removed(name))
+    } else if (result.reason === 'used') say({ title: text.stillUsed(name), help: text.stillUsedHelp(result.names.join(', ')) })
+  }
+
+  const createFile = () => say({
+    title: text.newFile,
+    help: text.newFileHelp,
+    path: '',
+    accept: text.create,
+    onAccept: (input) => explain(() => {
+      const path = toOwnPath(input)
+      checkUnused(path, listOwn(work.keys()))
+      store.edit(path, '')
+      show({ path })
+    }, text),
+  })
+  const renameFile = (from: string) => say({
+    title: text.rename,
+    path: ownName(from),
+    accept: text.apply,
+    onAccept: (input) => explain(() => {
+      // 沒有寫副檔名時維持原本的格式，否則 Markdown 會變成都是錯誤
+      const to = toOwnPath(input, splitExtension(from)[1])
+      if (to === from) return
+      checkUnused(to, listOwn(work.keys()).filter((path) => path !== from))
+      store.changeFiles(new Map([[from, undefined], [to, work.get(from)!]]))
+      if (from === open) show({ path: to })
+    }, text),
+  })
+  const deleteFile = (path: string) => say({
+    title: text.removeFile(ownName(path)),
+    help: text.removeFileHelp,
+    accept: text.remove,
+    isDanger: true,
+    onAccept: () => {
+      store.changeFiles(new Map([[path, undefined]]))
+      if (path === open) show({ path: findNext(chapters)?.file ?? firstPage(map) })
+    },
+  })
+  const restart = () => say({
+    title: text.restartFile(open.slice(open.lastIndexOf('/') + 1)),
+    help: text.restartHelp,
+    accept: text.restart,
+    isDanger: true,
+    onAccept: () => {
+      store.changeFiles(new Map([[open, undefined]]))
+      setReport(undefined)
+    },
+  })
 
   const submitByKey = useEffectEvent((event: KeyboardEvent) => {
     if (!(event.ctrlKey || event.metaKey) || event.key !== 'Enter' || document.querySelector('dialog[open]')) return
@@ -171,10 +254,13 @@ export default function Play({ store, tools, dark, vim, say }: PageProps & { sto
         <h1 className="game-title"><a href="#" title={text.toCover}>{text.title}</a></h1>
         <span className="text-truncate">{game.name}</span>
         <ProgressBar proved={proved} total={total} />
+        {past.length !== 0 && canEdit && (
+          <button className="btn btn-sm btn-outline-secondary" title={describeUndo(past.at(-1)!, text)} onClick={undo}>↶ {text.undo}</button>
+        )}
         <span className="me-auto" />
         {previous && (
           <button className="btn btn-sm btn-outline-secondary" onClick={goBack}
-            title={`${text.backTo(previous.path)}${vim ? ' (Ctrl+O)' : ''}`}>{text.back}</button>
+            title={`${text.backTo(toShown(previous.path))}${vim ? ' (Ctrl+O)' : ''}`}>{text.back}</button>
         )}
         {tools}
       </header>
@@ -183,15 +269,16 @@ export default function Play({ store, tools, dark, vim, say }: PageProps & { sto
       {chapter && <Quests chapters={chapters} chapter={chapter} current={quest} onChapter={setChapterPath} onOpen={openQuest} />}
 
       <div className="d-flex flex-grow-1 overflow-hidden">
-        <nav className="sidebar border-end overflow-auto p-2" aria-label={text.files}>
-          <Contents items={outline} current={open} counts={counts} onOpen={(path) => show({ path })} />
-        </nav>
+        <Sidebar outline={outline} counts={counts} own={own} pending={pending} current={open} canEdit={canEdit}
+          onOpen={(path) => show({ path })} onCreate={createFile} onRename={renameFile} onDelete={deleteFile}
+          onPending={openPending} onDropPending={removeName} />
 
         <main className="pane d-flex flex-column">
           <div className="d-flex align-items-center gap-2 px-3 py-2 border-bottom">
-            <span className="text-truncate font-monospace small" title={open}>{open.slice(open.lastIndexOf('/') + 1)}</span>
+            <span className="text-truncate font-monospace small" title={toShown(open)}>{open.slice(open.lastIndexOf('/') + 1)}</span>
             {readOnly && <span className="badge text-bg-secondary">{text.readOnly}</span>}
             <span className="me-auto" />
+            {canRestart && <button className="btn btn-sm btn-outline-secondary text-nowrap" onClick={restart}>{text.restart}</button>}
             {!readOnly && (
               <button className="btn btn-sm btn-primary text-nowrap" disabled={check !== undefined && count === 0} title={text.submitHelp} onClick={send}>
                 {text.submit}{count !== 0 && ` ${count}`}
@@ -220,11 +307,21 @@ export default function Play({ store, tools, dark, vim, say }: PageProps & { sto
             <Preview key={open} check={check} path={open} line={line} dark={dark} onOpen={openLink} />
           </section>
           <DeclarationList check={usable} file={open} isOpen={list === '1'} onToggle={(isOpen) => setList(isOpen ? '1' : '0')}
-            onOpen={(path, cursor) => jump({ path, cursor })} />
+            onOpen={(path, cursor) => jump({ path, cursor })}
+            action={canEdit ? (declaration) => (
+              accepted.has(declaration.name!) && check?.stateOf(declaration)?.kind === 'accepted' && (
+                <Action icon="×" label={text.removeFrom(declaration.name!)} onClick={() => removeName(declaration.name!)} />
+              )
+            ) : undefined} />
         </div>
       </div>
     </div>
   )
+}
+
+/** 不在地圖裡的檔案以 / 開頭，那只是用來和地圖的區分。 */
+function toShown(path: string): string {
+  return path.replace(/^\//, '')
 }
 
 function findNext(chapters: readonly Pick<Chapter, 'quests'>[]): Quest | undefined {
@@ -236,6 +333,21 @@ function questAt({ sources, result }: Check, file: string, line: number, names: 
   const locate = lineLocator(sources.get(file) ?? '')
   const quests = result.declarations.filter((declaration) => declaration.file === file && names.has(declaration.name ?? ''))
   return (quests.findLast(({ range }) => locate(range.from).line <= line) ?? quests[0])?.name
+}
+
+/** 使用者可以修正時，讓 MessageBox 顯示原因。 */
+function explain(run: () => void, text: Text): string | undefined {
+  try {
+    run()
+    return undefined
+  } catch (error) {
+    if (!(error instanceof UserError)) throw error
+    return error.describe(text)
+  }
+}
+
+function describeUndo({ kind, names }: Step, text: Text): string {
+  return (kind === 'submit' ? text.undoSubmit : text.undoRemove)(names.join(', '))
 }
 
 /** 提交後 environment 會多出或換掉幾個。 */

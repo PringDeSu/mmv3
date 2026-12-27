@@ -1,9 +1,9 @@
 import type { Message } from 'mmv3-ui/MessageBox.tsx'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Problem } from './Cover.tsx'
+import { UserError } from './errors.ts'
 import { readGame, type GameStore } from './game.ts'
 import { useText } from './i18n.ts'
-import { ImportError } from './import.ts'
 import { holdSave } from './lock.ts'
 import Play from './Play.tsx'
 import { storage } from './storage.ts'
@@ -19,7 +19,7 @@ export interface PageProps {
 export default function GamePage({ id, ...props }: PageProps & { id: string }) {
   const text = useText()
   const loaded = useGame(id)
-  if (loaded && !(loaded instanceof ImportError)) return <Play store={loaded} {...props} />
+  if (loaded && !(loaded instanceof UserError)) return <Play store={loaded} {...props} />
   return (
     <div className="vh-100 d-flex flex-column">
       <header className="d-flex justify-content-end gap-2 p-3">{props.tools}</header>
@@ -32,8 +32,8 @@ export default function GamePage({ id, ...props }: PageProps & { id: string }) {
 }
 
 /** 載入中是 undefined，不能打開時是原因。另一個分頁正在玩時只能閱讀，輪到這裡時再載入一次最新的。 */
-function useGame(id: string): GameStore | ImportError | undefined {
-  const [loaded, setLoaded] = useState<GameStore | ImportError>()
+function useGame(id: string): GameStore | UserError | undefined {
+  const [loaded, setLoaded] = useState<GameStore | UserError>()
   useEffect(() => {
     const controller = new AbortController()
     const { signal } = controller
@@ -47,19 +47,19 @@ function useGame(id: string): GameStore | ImportError | undefined {
       const result = await load(true)
       await left
       // 還沒寫完就放開的話，下一個分頁會讀到舊的
-      if (!(result instanceof ImportError)) await result.settled()
+      if (!(result instanceof UserError)) await result.settled()
     })
     return () => controller.abort()
   }, [id])
   return loaded
 }
 
-async function open(id: string, canEdit: boolean): Promise<GameStore | ImportError> {
+async function open(id: string, canEdit: boolean): Promise<GameStore | UserError> {
   try {
-    return await readGame(await storage(), id, canEdit) ?? new ImportError((text) => text.missingGame)
+    return await readGame(await storage(), id, canEdit) ?? new UserError((text) => text.missingGame)
   } catch (error) {
-    if (error instanceof ImportError) return error
+    if (error instanceof UserError) return error
     console.error(error)
-    return new ImportError((text) => text.notStored)
+    return new UserError((text) => text.notStored)
   }
 }

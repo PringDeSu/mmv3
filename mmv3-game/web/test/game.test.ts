@@ -2,8 +2,9 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { submit } from '../../src/index.ts'
 import { addGame, GameStore, readGame, toPages } from '../src/game.ts'
-import { startGame, type Files } from '../src/import.ts'
+import { openFiles, startGame, type Changes, type Files } from '../src/import.ts'
 import type { SaveInfo, Storage } from '../src/storage.ts'
+import { withChanges } from './changes.ts'
 
 const BOOK = {
   'book.mmv3': 'include "./base.mmv3", "./t.mmv3";',
@@ -12,6 +13,8 @@ const BOOK = {
 }
 const NEW = startGame({ name: 'x', path: '', entry: 'book.mmv3', files: new Map(Object.entries(BOOK)) })
 const DRAFT = 'theorem t() { ph } = imp ph ph: by {\n  qed: ax !0;\n}\n'
+
+const STEP = { kind: 'submit', names: ['t'] } as const
 
 /** 存在記憶體裡。可以讓寫入等待或失敗。 */
 class MemoryStorage implements Storage {
@@ -28,12 +31,12 @@ class MemoryStorage implements Storage {
   async create(info: SaveInfo, files: Files) {
     this.saves.set(info.id, { info, files })
   }
-  async write(id: string, files: Files, info: Partial<SaveInfo>) {
+  async write(id: string, changes: Changes, info: Partial<SaveInfo>) {
     this.writes++
     await new Promise((resolve) => setTimeout(resolve, 1))
     if (this.isBroken) throw new Error('壞了')
     const before = this.saves.get(id)!
-    this.saves.set(id, { info: { ...before.info, ...info }, files: new Map([...before.files, ...files]) })
+    this.saves.set(id, { info: { ...before.info, ...info }, files: withChanges(before.files, changes) })
   }
   async remove(id: string) {
     this.saves.delete(id)
@@ -59,7 +62,7 @@ test('修改和提交之後立刻存檔，再打開時相同', async () => {
   store.subscribe(() => seen.push(store.get()))
   store.open('t.mmv3')
   store.edit('t.mmv3', DRAFT)
-  store.apply(submit(store.get().session, 't.mmv3', DRAFT).session)
+  store.apply(submit(store.get().session, 't.mmv3', DRAFT).session, STEP)
   assert.equal(seen.length, 3)
   await store.settled()
 
@@ -84,7 +87,7 @@ test('存不進去時提醒，下次修改時全部再試一次', async (t) => {
   const { storage, id, store } = await open()
   storage.isBroken = true
   store.edit('t.mmv3', '// 1')
-  store.apply(submit(store.get().session, 't.mmv3', DRAFT).session)
+  store.apply(submit(store.get().session, 't.mmv3', DRAFT).session, STEP)
   await store.settled()
   assert.equal(store.get().saved, false)
   storage.isBroken = false
@@ -101,11 +104,65 @@ test('只能閱讀時不會改變', async () => {
   const { storage, store } = await open(false)
   store.edit('t.mmv3', DRAFT)
   store.open('t.mmv3')
-  store.apply(submit(store.get().session, 't.mmv3', DRAFT).session)
+  store.apply(submit(store.get().session, 't.mmv3', DRAFT).session, STEP)
+  store.undo()
   await store.settled()
   assert.equal(storage.writes, 0)
   assert.equal(store.get().work.size, 0)
   assert.equal(store.get().session.accepted.length, 0)
+})
+
+test('復原只改變 environment，不改變檔案，也會存檔', async () => {
+  const { storage, id, store } = await open()
+  const [start] = [store.get().session]
+  store.edit('t.mmv3', DRAFT)
+  store.apply(submit(start, 't.mmv3', DRAFT).session, STEP)
+  store.apply(submit(store.get().session, 'x.mmv3', 'theorem my.t() { ph } = imp ph ph: by { qed: t !0; }').session, { kind: 'submit', names: ['my.t'] })
+  assert.deepEqual(store.get().past.map(({ names }) => names), [['t'], ['my.t']])
+  assert.deepEqual(store.undo()!.names, ['my.t'])
+  assert.deepEqual(store.get().session.accepted.map(({ name }) => name), ['t'])
+  store.undo()
+  assert.equal(store.undo(), undefined)
+  assert.equal(store.get().session, start)
+  await store.settled()
+  const { files, info } = storage.saves.get(id)!
+  assert.equal(files.get('accepted.mmv3'), '')
+  assert.equal(files.get('work/t.mmv3'), DRAFT)
+  assert.equal(info.proved, 0)
+})
+
+test('自己的檔案放在 my/，刪除地圖的檔案會變回還沒改過的樣子', async () => {
+  const { storage, id, store } = await open()
+  store.edit('/my/a.mmv3', '// a')
+  store.edit('t.mmv3', DRAFT)
+  await store.settled()
+  assert.equal(storage.saves.get(id)!.files.get('my/a.mmv3'), '// a')
+  assert.deepEqual([...(await readGame(storage, id, true))!.get().work.keys()].sort(), ['/my/a.mmv3', 't.mmv3'])
+
+  store.changeFiles(new Map([['/my/a.mmv3', undefined], ['/my/b/c.mmv3', '// a'], ['t.mmv3', undefined]]))
+  await store.settled()
+  assert.deepEqual([...storage.saves.get(id)!.files.keys()].filter((path) => /^(my|work)\//.test(path)), ['my/b/c.mmv3'])
+  assert.deepEqual(store.get().work, new Map([['/my/b/c.mmv3', '// a']]))
+})
+
+test('work/ 裡不屬於地圖的檔案會變成自己的，其他檔案不顯示', async () => {
+  const storage = new MemoryStorage()
+  const files = new Map([...NEW.files, ['work/t.mmv3', DRAFT], ['work/tmp.mmv3.md', '1'], ['my/tmp.mmv3.md', '2'], ['work/base.mmv3', '3'], ['work/book.settings.json', '{}']])
+  const id = await addGame(storage, 'x', openFiles(files))
+  const expected = new Map([['t.mmv3', DRAFT], ['/my/tmp.mmv3.md', '2'], ['/my/tmp 2.mmv3.md', '1'], ['/my/base.mmv3', '3']])
+
+  const reader = (await readGame(storage, id, false))!
+  await reader.settled()
+  assert.deepEqual(new Map([...reader.get().work].sort()), new Map([...expected].sort()))
+  assert.equal(storage.writes, 0)
+
+  for (const writes of [1, 1]) {
+    const store = (await readGame(storage, id, true))!
+    await store.settled()
+    assert.deepEqual(new Map([...store.get().work].sort()), new Map([...expected].sort()))
+    assert.equal(storage.writes, writes)
+  }
+  assert.equal(storage.saves.get(id)!.files.has('work/tmp.mmv3.md'), false)
 })
 
 test('沒有這份存檔', async () => {

@@ -46,13 +46,13 @@
 
 .formulas > div {
   display: flex;
-  gap: 4rem;
-  font-size: 1.5rem;
+  gap: 2.7em;
+  font-size: max(1.5rem, 1.1vw);      /* 很寬的畫面要放大，每一列才會到達右邊 */
   white-space: nowrap;
 }
 
 .formulas > div:nth-child(even) {
-  margin-left: -6rem;
+  margin-left: -4em;
 }
 
 /* 只要輪廓，不要公式原本的顏色 */
@@ -273,6 +273,29 @@
 
 .contents-item.active {
   background: var(--bs-primary-bg-subtle);
+}
+
+.own-row {
+  display: flex;
+  align-items: center;
+  border-radius: var(--bs-border-radius-sm);
+}
+
+.own-row:hover {
+  background: var(--bs-tertiary-bg);
+}
+
+.own-row.active {
+  background: var(--bs-primary-bg-subtle);
+}
+
+.own-row .contents-item:hover {
+  background: none;
+}
+
+/* 滑鼠或鍵盤移到那一列時才出現，否則每一列都有按鈕會太亂。不改變寬度，文字才不會移動 */
+:is(.own-row, .declarations tr):not(:hover, :focus-within) .game-action {
+  opacity: 0;
 }
 
 .contents summary .contents-title {

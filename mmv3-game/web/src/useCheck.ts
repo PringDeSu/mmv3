@@ -14,7 +14,7 @@ export type GameCheck = Preview & Check
 export function useCheck(
   { session, work, pages, path, elsewhere, text }: {
     session: Session
-    work: Files
+    work: Files               // 蓋過 pages 的，以及自己的檔案
     pages: ReadonlyMap<string, Page>
     path: string
     elsewhere: string         // path 是 ELSEWHERE 時的內容
@@ -27,17 +27,19 @@ export function useCheck(
     return () => clearTimeout(timer)
   }, [work])
 
-  const files = useMemo(() => new Map([...pages].map(([path, { content }]) => [path, settled.get(path) ?? content])), [pages, settled])
-  const found = useMemo(
-    () => preview(session, path, path === ELSEWHERE ? elsewhere : files.get(path)!, { files, readOnly: pages.get(path)?.readOnly ?? true }),
-    [session, path, elsewhere, files, pages],
-  )
-  const check = useMemo(() => ({
-    ...found,
-    mark: (declaration: Parameters<Preview['stateOf']>[0]) => {
-      const state = found.stateOf(declaration)
-      return state && toMark(state, text)
-    },
-  }), [found, text])
-  return settled === work ? check : undefined
+  const isSettled = settled === work
+  const files = useMemo(() => new Map([...[...pages].map(([path, { content }]) => [path, content] as const), ...settled]), [pages, settled])
+  // 還在等待時不能檢查：剛建立的檔案還不在 files 裡
+  return useMemo(() => {
+    if (!isSettled) return undefined
+    const readOnly = path === ELSEWHERE || pages.get(path)?.readOnly === true
+    const found = preview(session, path, path === ELSEWHERE ? elsewhere : files.get(path)!, { files, readOnly })
+    return {
+      ...found,
+      mark: (declaration: Parameters<Preview['stateOf']>[0]) => {
+        const state = found.stateOf(declaration)
+        return state && toMark(state, text)
+      },
+    }
+  }, [isSettled, session, path, elsewhere, files, pages, text])
 }

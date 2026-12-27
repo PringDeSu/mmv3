@@ -126,6 +126,21 @@ test('跳到定義', () => {
   assert.ok(alone.sources.get(ELSEWHERE)!.includes('theorem syl() { imp ph ps, imp ps ch } = imp ph ch: by {\n  qed: ;\n}\n'))
 })
 
+test('地圖有相同名稱的檔案時，不會和玩家的混在一起', () => {
+  const files = new Map([
+    ['book.mmv3', 'include "./environment.mmv3";\ninclude "./my/tmp.mmv3";'],
+    ['environment.mmv3', base],
+    ['my/tmp.mmv3', 'theorem a() {} = imp ph (imp ps ph): by { qed: ax-1[..]; }'],
+  ])
+  const loaded = loadMap('book.mmv3', (path) => files.get(path))
+  assert.ok(loaded.ok)
+  const { shown, states } = run(play(loaded.map, helper), 'theorem a() {} = imp ph (imp ps ph): by { qed: my.k[..]; }', '/my/tmp.mmv3', { files })
+  assert.deepEqual(states, [['a', 'ready', false]])
+  const fileOf = (name: string) => shown.result.declarations.find((declaration) => declaration.name === name)!.file
+  assert.deepEqual(['ax-1', 'my.k', 'a'].map(fileOf), ['environment.mmv3', ELSEWHERE, '/my/tmp.mmv3'])
+  assert.equal(shown.sources.get('environment.mmv3'), base)
+})
+
 test('草稿裡有錯或還沒寫時，原本的仍然可以引用', () => {
   const session = play(map, a1i)
   const use = 'theorem my.t() { ph } = imp ps ph: by { qed: a1i[..] !0; }'

@@ -1,4 +1,4 @@
-import type { Files } from './import.ts'
+import type { Changes, Files } from './import.ts'
 
 // 存檔放在哪裡。瀏覽器使用 IndexedDB，因為包含地圖的副本，可能超過 localStorage 的上限。
 // 每份存檔是一些檔案，和 CLI 的存檔資料夾相同，所以下載版可以換成真的資料夾
@@ -20,7 +20,7 @@ export interface Storage {
   read(id: string): Promise<{ info: SaveInfo; files: Files } | undefined>
   create(info: SaveInfo, files: Files): Promise<void>
   /** 只改變寫出來的部分，全部成功或全部不改變。 */
-  write(id: string, files: Files, info: Partial<SaveInfo>): Promise<void>
+  write(id: string, changes: Changes, info: Partial<SaveInfo>): Promise<void>
   remove(id: string): Promise<void>
 }
 
@@ -59,8 +59,11 @@ async function openStorage(): Promise<Storage> {
     }
     await done
   }
-  const putFiles = (store: IDBObjectStore, id: string, files: Files) => {
-    for (const [path, content] of files) store.put(content, [id, path])
+  const putFiles = (store: IDBObjectStore, id: string, changes: Changes) => {
+    for (const [path, content] of changes) {
+      if (content === undefined) store.delete([id, path])
+      else store.put(content, [id, path])
+    }
   }
 
   return {
@@ -80,11 +83,11 @@ async function openStorage(): Promise<Storage> {
       saves.add(info)
       putFiles(store, info.id, files)
     }),
-    write: (id, files, info) => change(async (saves, store) => {
+    write: (id, changes, info) => change(async (saves, store) => {
       const before = await finish<SaveInfo | undefined>(saves.get(id))
       if (!before) throw new Error('the save does not exist')
       saves.put({ ...before, ...info })
-      putFiles(store, id, files)
+      putFiles(store, id, changes)
     }),
     remove: (id) => change((saves, store) => {
       saves.delete(id)

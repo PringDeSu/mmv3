@@ -28,8 +28,8 @@ export interface PreviewOptions {
   readOnly?: boolean
 }
 
-/** 找不到檔案的宣告放在這裡，例如玩家提交之後就刪掉了。 */
-export const ELSEWHERE = 'environment.mmv3'
+/** 找不到檔案的宣告放在這裡，例如玩家提交之後就刪掉了。以 / 開頭，才不會和地圖的檔案同名。 */
+export const ELSEWHERE = '/environment.mmv3'
 
 export function preview(session: Session, path: string, source: string, { files = new Map(), readOnly = false }: PreviewOptions = {}): Preview {
   const submission = submit(session, path, source)

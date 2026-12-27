@@ -4,7 +4,8 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { strToU8, zipSync } from 'fflate'
 import { submit } from '../../src/index.ts'
-import { decode, findGames, fromZip, ImportError, isUseful, openFiles, startGame, toZip, type Book, type Files } from '../src/import.ts'
+import { UserError } from '../src/errors.ts'
+import { decode, findGames, fromZip, isUseful, openFiles, startGame, toZip, type Book, type Files } from '../src/import.ts'
 import { en, zh } from '../src/i18n.ts'
 
 function readFolder(folder: URL): Files {
@@ -21,11 +22,11 @@ function books(files: Iterable<readonly [string, string]>, name = 'zip'): Pick<B
   return found.books.map(({ name, path, entry }) => ({ name, path, entry }))
 }
 
-function failure(run: () => unknown): ImportError {
+function failure(run: () => unknown): UserError {
   try {
     run()
   } catch (error) {
-    assert.ok(error instanceof ImportError)
+    assert.ok(error instanceof UserError)
     return error
   }
   assert.fail('要有問題')
@@ -80,11 +81,11 @@ test('匯出的存檔可以再匯入，內容相同', () => {
   assert.deepEqual(new Map([...opened.files].sort()), new Map([...played].sort()))
 })
 
-test('存檔的地圖不會當作書，不需要的檔案不留下', () => {
+test('存檔的地圖不會當作書，留下備份，不留下不需要的檔案', () => {
   const { files } = startGame({ name: 'x', path: '', entry: 'book.settings.json', files: MAP })
   const found = findGames(new Map([...put('game/', files), ...put('game/backup/', files), ['game/map/unused.mmv3', '']]), 'zip')
   assert.ok(found.kind === 'save')
-  assert.deepEqual(openFiles(found.files).files, files)
+  assert.deepEqual(new Map([...openFiles(found.files).files].sort()), new Map([...files, ...put('backup/', files)].sort()))
 })
 
 test('不能使用的存檔說明原因', () => {

@@ -1,5 +1,6 @@
 import { splitExtension } from 'mmv3-ui/path.ts'
-import { decode, fromZip, ImportError, isUseful, type Files } from './import.ts'
+import { UserError } from './errors.ts'
+import { decode, fromZip, isUseful, type Files } from './import.ts'
 
 // 讀取玩家選擇或拖進來的檔案
 
@@ -26,7 +27,7 @@ export async function readUpload(chosen: Iterable<readonly [path: string, file: 
 }
 
 function withFiles(name: string, files: Files): Upload {
-  if (files.size === 0) throw new ImportError((text) => text.noBook)
+  if (files.size === 0) throw new UserError((text) => text.noBook)
   return { name, files }
 }
 

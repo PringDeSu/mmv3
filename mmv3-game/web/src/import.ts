@@ -1,32 +1,17 @@
 import { strToU8, unzipSync, zipSync } from 'fflate'
-import { isBookSettings, normalizePath, type Diagnostic } from 'mmv3'
+import { isBookSettings, normalizePath } from 'mmv3'
 import { splitExtension } from 'mmv3-ui/path.ts'
-import { Books, isSource, lineLocator } from 'mmv3-view'
-import { GAME, loadMap, mapFiles, newSession, OWN, putInside, readSave, recordFiles, takeFrom, WORK, type Save } from '../../src/index.ts'
-import { en, type Text } from './i18n.ts'
+import { Books, isSource } from 'mmv3-view'
+import { BACKUP, GAME, loadMap, mapFiles, newSession, OWN, putInside, readSave, recordFiles, takeFrom, WORK, type Save } from '../../src/index.ts'
+import { UserError } from './errors.ts'
 
 // 匯入的檔案是地圖還是存檔，以及怎麼變成一份存檔。規則見 docs/plan.md 的「封面」
 
 /** 路徑（正規化後，例如 ch1/a1i.mmv3.md）→ 內容。 */
 export type Files = ReadonlyMap<string, string>
 
-const SHOWN = 20              // 最多列出幾個錯誤，很多錯誤通常來自同一個原因
-
-/** 使用者可以自己修正的問題，用 describe 取得目前語言的說明。errors 只有英文，因為來自核心。 */
-export class ImportError extends Error {
-  readonly describe: (text: Text) => string
-  readonly errors: string[]
-  readonly hidden: number
-
-  constructor(describe: (text: Text) => string, diagnostics: readonly Diagnostic[] = [], files: Files = new Map()) {
-    super(describe(en))
-    this.describe = describe
-    this.errors = diagnostics.slice(0, SHOWN).map(({ file, message, range }) => (
-      `${file}:${lineLocator(files.get(file) ?? '')(range.from).line + 1}: ${message}`
-    ))
-    this.hidden = diagnostics.length - this.errors.length
-  }
-}
+/** 要改變的檔案，undefined 代表刪除。 */
+export type Changes = ReadonlyMap<string, string | undefined>
 
 /** 存檔和書裡會用到的檔案，其他的不讀取。 */
 export function isUseful(path: string): boolean {
@@ -39,7 +24,7 @@ export function fromZip(data: Uint8Array): Files {
     // macOS 會在 __MACOSX/ 放同名但不是文字的檔案
     entries = unzipSync(data, { filter: ({ name }) => isUseful(name) && !name.startsWith('__MACOSX/') })
   } catch {
-    throw new ImportError((text) => text.unreadableZip)
+    throw new UserError((text) => text.unreadableZip)
   }
   return new Map(Object.entries(entries)
     .map(([name, bytes]) => [normalizePath(name.replaceAll('\\', '/')), bytes] as const)
@@ -58,7 +43,7 @@ export function decode(name: string, bytes: Uint8Array): string {
     // CodeMirror 的換行一律是 \n。這裡不統一的話，錯誤的位置會對不上
     return new TextDecoder('utf-8', { fatal: true }).decode(bytes).replace(/\r\n?/g, '\n')
   } catch {
-    throw new ImportError((text) => text.notText(name))
+    throw new UserError((text) => text.notText(name))
   }
 }
 
@@ -104,28 +89,28 @@ export function findGames(files: Files, name: string): Found {
   }
 }
 
-/** 開始一局新遊戲，不能當作地圖時 throw ImportError。 */
+/** 開始一局新遊戲，不能當作地圖時 throw UserError。 */
 export function startGame({ name, entry, files }: Book): { save: Save; files: Files } {
   const result = loadMap(entry, (path) => files.get(path))
-  if (!result.ok) throw new ImportError((text) => text.brokenMap, result.diagnostics, files)
+  if (!result.ok) throw new UserError((text) => text.brokenMap, result.diagnostics, files)
   const save = { source: name, session: newSession(result.map) }
   return { save, files: new Map([...recordFiles(save), ...mapFiles(result.map)]) }
 }
 
-/** 檢查一份存檔，不能使用時 throw ImportError。files 只留下存檔會用到的。 */
+/** 檢查一份存檔，不能使用時 throw UserError。files 只留下存檔會用到的。 */
 export function openFiles(files: Files): { save: Save; files: Files } {
   const result = readSave((path) => files.get(path))
   if (!result.ok) {
     switch (result.reason) {
-      case 'missing': throw new ImportError((text) => text.missingInSave(result.file))
-      case 'invalid': throw new ImportError((text) => text.invalidSave(result.file))
-      case 'newer': throw new ImportError((text) => text.newerSave)
-      case 'map': throw new ImportError((text) => text.brokenMap, result.diagnostics, files)
-      case 'record': throw new ImportError((text) => text.brokenRecord, result.diagnostics, files)
+      case 'missing': throw new UserError((text) => text.missingInSave(result.file))
+      case 'invalid': throw new UserError((text) => text.invalidSave(result.file))
+      case 'newer': throw new UserError((text) => text.newerSave)
+      case 'map': throw new UserError((text) => text.brokenMap, result.diagnostics, files)
+      case 'record': throw new UserError((text) => text.brokenRecord, result.diagnostics, files)
     }
   }
   const { save } = result
-  const kept = [WORK, OWN].flatMap((folder) => [...putInside(folder, takeFrom(folder, files))])
+  const kept = [WORK, OWN, BACKUP].flatMap((folder) => [...putInside(folder, takeFrom(folder, files))])
   return { save, files: new Map([...recordFiles(save), ...mapFiles(save.session.map), ...kept]) }
 }
 
@@ -142,6 +127,13 @@ function inside(files: Files, folder: string): Files {
 
 function join(folder: string, path: string): string {
   return folder === '' ? path : `${folder}/${path}`
+}
+
+/** 名稱重複時加上編號，extension 在編號後面。 */
+export function unusedName(name: string, isUsed: (name: string) => boolean, extension = ''): string {
+  let unused = name + extension
+  for (let i = 2; isUsed(unused); i++) unused = `${name} ${i}${extension}`
+  return unused
 }
 
 function folderOf(path: string): string {
