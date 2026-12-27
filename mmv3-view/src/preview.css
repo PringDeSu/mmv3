@@ -41,6 +41,14 @@
   font-weight: 600;
 }
 
+.mmv3-info {
+  color: var(--vscode-textLink-foreground, #0078d4);
+}
+
+.mmv3-muted {
+  color: var(--vscode-descriptionForeground);
+}
+
 .mmv3-ok {
   color: var(--vscode-testing-iconPassed, #388a34);
 }

@@ -114,21 +114,23 @@ function countErrors({ sources, result }: Check, path: string): number {
   return result.diagnostics.filter(({ file }) => files.has(file)).length
 }
 
-function toSimple(context: Context, { kind, name, ok, range, type, symbol }: JsonDeclaration, errors: Html[] = []): Html {
+function toSimple(context: Context, declaration: JsonDeclaration, errors: Html[] = []): Html {
+  const { kind, name, ok, range, type, symbol } = declaration
   const params = symbol && symbol.params.length !== 0 && ` (${symbol.params.join(', ')})`
   return html`<div class="mmv3-card mmv3-row code-line" data-line="${context.lineOf(range.from)}"><span class="mmv3-kind">${symbol?.isVar ? 'var' : kind}</span><span class="mmv3-name">${name ?? '?'}</span><span>${
     type && html`<span class="mmv3-swatch" style="background: ${type.color}"></span> <code>${type.color}</code>`}${
     symbol && html`${tex(symbol.latex)} <span class="mmv3-note">${symbol.type}${params}</span>`
-  }</span><span>${outcome(ok, context.say)}</span>${errors}</div>`
+  }</span><span>${outcome(ok, context.say, context.check.mark?.(declaration))}</span>${errors}</div>`
 }
 
-function toStatement(context: Context, { kind, name, ok, range, statement, derived }: JsonDeclaration, errors: Html[] = []): Html {
-  const { say, lineOf } = context
+function toStatement(context: Context, declaration: JsonDeclaration, errors: Html[] = []): Html {
+  const { kind, name, ok, range, statement, derived } = declaration
+  const { check, say, lineOf } = context
   const distinct = statement && toDistinct(statement.dvars, say)
   const id = name === undefined ? undefined : uniqueId(context, statementId(name))
   const line = html` data-line="${lineOf(range.from)}"`
   // 由 macro 產生的行沒有自己的位置，由整張卡片代表，否則游標在 derive 時會標出最後一行，而不是名稱
-  return html`<div class="mmv3-card"${derived && line}><div${id !== undefined && html` id="${id}"`} class="code-line"${line}><span class="mmv3-kind">${kind}</span> <span class="mmv3-name">${name ?? say.noName}</span> ${outcome(ok, say)}</div>${
+  return html`<div class="mmv3-card"${derived && line}><div${id !== undefined && html` id="${id}"`} class="code-line"${line}><span class="mmv3-kind">${kind}</span> <span class="mmv3-name">${name ?? say.noName}</span> ${outcome(ok, say, check.mark?.(declaration))}</div>${
     distinct && html`<div>${distinct}</div>`
   }${statement && toRows(context, name, range, statement, !derived)}${errors}</div>`
 }

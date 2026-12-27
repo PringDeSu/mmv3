@@ -1,4 +1,4 @@
-import { bookEntry, checkBook, checkProject, fileLinks, isBookSettings, type CheckResult, type Diagnostic, type Range, type ReadFile } from 'mmv3'
+import { bookEntry, checkBook, checkProject, fileLinks, isBookSettings, type CheckResult, type Declaration, type Diagnostic, type Range, type ReadFile } from 'mmv3'
 
 // 決定從哪個檔案開始檢查，以及要顯示哪些結果。只讀取傳進來的內容，以後太慢時可以移到 worker
 
@@ -7,7 +7,19 @@ export interface Check {
   settings?: string                       // 使用的設定檔
   sources: ReadonlyMap<string, string>    // 檢查時讀到的檔案和內容，包含設定檔
   result: CheckResult
+  /** 宣告要顯示的符號，代替 ✓ 和 ✗。沒有或回傳 undefined 時，依宣告的 ok 顯示。 */
+  mark?(declaration: Pick<Declaration, 'file' | 'name' | 'range'>): Mark | undefined
 }
+
+export interface Mark {
+  symbol: string
+  title: string                           // 滑鼠移到上面時的說明
+  tone: Tone
+}
+
+/** 顏色，愈後面的愈需要注意。 */
+const TONES = ['ok', 'info', 'muted', 'error'] as const
+export type Tone = typeof TONES[number]
 
 export function isSource(path: string): boolean {
   return /\.mmv3(\.md)?$/.test(path)
@@ -184,16 +196,25 @@ export function diagnosticsByFile(checks: ReadonlyMap<string, Check>): Map<strin
   return result
 }
 
-/** 每個宣告的開頭在哪裡，以及是否通過。同一行只有一個，全部通過才算通過。 */
-export function outcomes({ sources, result }: Check, path: string): { line: number; character: number; ok: boolean }[] {
-  const locate = lineLocator(sources.get(path) ?? '')
-  const lines = new Map<number, { line: number; character: number; ok: boolean }>()
-  for (const { file, range, ok } of result.declarations) {
-    if (file !== path) continue
-    const start = locate(range.from)
-    const known = lines.get(start.line)
-    if (known) known.ok &&= ok
-    else lines.set(start.line, { ...start, ok })
+export interface Outcome {
+  line: number
+  character: number
+  ok: boolean
+  mark?: Mark                             // 有自己的符號時才有
+}
+
+/** 每個宣告的開頭在哪裡，以及是否通過。同一行只有一個，全部通過才算通過，符號則是最需要注意的那一個。 */
+export function outcomes(check: Check, path: string): Outcome[] {
+  const locate = lineLocator(check.sources.get(path) ?? '')
+  const lines = new Map<number, Outcome>()
+  const levelOf = ({ ok, mark }: Pick<Outcome, 'ok' | 'mark'>) => TONES.indexOf(mark?.tone ?? (ok ? 'ok' : 'error'))
+  for (const declaration of check.result.declarations) {
+    if (declaration.file !== path) continue
+    const mark = check.mark?.(declaration)
+    const next: Outcome = { ...locate(declaration.range.from), ok: declaration.ok, ...(mark && { mark }) }
+    const known = lines.get(next.line)
+    if (!known) lines.set(next.line, next)
+    else lines.set(next.line, { ...(levelOf(next) > levelOf(known) ? next : known), character: known.character, ok: known.ok && next.ok })
   }
   return [...lines.values()]
 }

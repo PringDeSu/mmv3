@@ -6,7 +6,7 @@
 
 | 檔案 | 用途 |
 |---|---|
-| `checker.ts` | 尋找起點（`Books`、`checkOpen`），每個檔案的錯誤（`diagnosticsByFile`），每個宣告是否通過（`outcomes`） |
+| `checker.ts` | 尋找起點（`Books`、`checkOpen`），每個檔案的錯誤（`diagnosticsByFile`），每個宣告是否通過（`outcomes`），自己決定的符號（`Mark`） |
 | `page.ts` | `toPage`：預覽一個檔案需要的所有內容 |
 | `card.ts`、`inline.ts` | 區塊的卡片（每個宣告一張），說明文字裡的 term 和引用 |
 | `cite.ts`、`term.ts` | 連到定理的連結和它的敘述，公式。卡片和說明文字共用 |

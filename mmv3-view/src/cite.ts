@@ -14,12 +14,13 @@ export function statementId(name: string): string {
 /** 連到定理的連結，滑鼠移到上面時顯示敘述。放在段落裡，所以只能使用 span。 */
 export function toCite(check: Check, path: string, declaration: Declaration, say: Messages): Html {
   const { kind, name, ok, statement } = declaration
+  const mark = check.mark?.(declaration)
   const summary = { ...declaration, statement: statement && { ...statement, proof: [] } }     // 不顯示證明，不用轉換
   // 沒通過的 derive 可能沒有敘述
   const shown = toJson({ ...check.result, declarations: [summary] }).declarations[0]!.statement
   const distinct = shown && toDistinct(shown.dvars, say)
   const href = toHref(check, path, declaration)
-  return html`<span class="mmv3-cite mmv3-inline"><a href="${href}" data-href="${href}">${name}</a>${!ok && html` ${outcome(ok, say)}`}<span class="mmv3-popup" role="tooltip"><span><span class="mmv3-kind">${kind}</span> <span class="mmv3-name">${name}</span> ${outcome(ok, say)}</span>${
+  return html`<span class="mmv3-cite mmv3-inline"><a href="${href}" data-href="${href}">${name}</a>${!ok && html` ${outcome(ok, say, mark)}`}<span class="mmv3-popup" role="tooltip"><span><span class="mmv3-kind">${kind}</span> <span class="mmv3-name">${name}</span> ${outcome(ok, say, mark)}</span>${
     distinct && html`<span>${distinct}</span>`}${
     shown?.hyps.map((hyp, i) => html`<span class="mmv3-label">!${i}</span>${toSentence(hyp, say)}`)
   }${shown && html`<span class="mmv3-label">⇒</span>${toSentence(shown.concl, say)}`}</span></span>`

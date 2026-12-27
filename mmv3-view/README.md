@@ -34,6 +34,16 @@ const html = md.render(check.sources.get(path)!, { page: toPage(check, path) })
 - `toPage` 的第三個參數是語言，`'zh'` 或 `'en'`，預設是中文。
 - 樣式是 `mmv3-view/preview.css`，已經包含 KaTeX 的 CSS。顏色來自 `--vscode-*` 變數，不在 VS Code 裡時要自己定義。深色模式時，外層要有 `vscode-dark` 這個 class。
 
+### 自己決定符號
+
+宣告預設顯示 ✓ 或 ✗。`Check` 有 `mark` 時由它決定，例如還沒寫的證明不想顯示成有錯：
+
+```ts
+const marked = { ...check, mark: ({ name }) => (isEmpty(name) ? { symbol: '○', title: '還沒寫', tone: 'muted' } : undefined) }
+```
+
+`tone` 是顏色：`ok`、`info`、`muted` 或 `error`。卡片、引用和 `outcomes` 都會使用它。回傳 `undefined` 時和沒有 `mark` 相同。
+
 ### 卡片的 id 和屬性
 
 可以用來做連結和捲動：

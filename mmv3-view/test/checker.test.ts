@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { Books, checkFrom, checkOpen, diagnosticsByFile, isSource, lineLocator, outcomes, visibleRange } from '../src/checker.ts'
+import { Books, checkFrom, checkOpen, diagnosticsByFile, isSource, lineLocator, outcomes, visibleRange, type Mark } from '../src/checker.ts'
 
 const base = 'type wff #000000; var wff ph() = "p"; axiom ax() {} = ph;'
 const theorem = (name: string, cite: string) => `theorem ${name}() {} = ph: by { qed: ${cite}[..]; }`
@@ -203,6 +203,22 @@ test('每個宣告是否通過，同一行只有一個', () => {
   assert.deepEqual(outcomes(check, '/base.mmv3'), [{ line: 0, character: 0, ok: true }])
   assert.deepEqual(outcomes(check, '/a.mmv3.md').map(({ line, character, ok }) => [line, character, ok]), [[3, 2, true], [4, 2, false], [5, 4, false], [6, 2, false]])
   assert.deepEqual([outcomes(check, '/book.mmv3'), outcomes(check, '/x.mmv3')], [[], []])
+})
+
+test('自己決定符號，同一行顯示最需要注意的', () => {
+  const source = `${base}\n${theorem('a', 'ax')} ${theorem('b', 'ax')}\n${theorem('a2', 'ax')} ${theorem('b2', 'no')} axiom c() {} = ph;`
+  const check = checkFrom('/a.mmv3', () => source)!
+  const marks: Record<string, Mark> = {
+    a: { symbol: '✓', title: '可以提交', tone: 'info' },
+    a2: { symbol: '○', title: '還沒寫', tone: 'muted' },
+    c: { symbol: '●', title: '已加入', tone: 'ok' },
+  }
+  assert.deepEqual(outcomes({ ...check, mark: ({ name }) => marks[name!] }, '/a.mmv3'), [
+    { line: 0, character: 0, ok: true },
+    { line: 1, character: 0, ok: true, mark: marks.a },
+    { line: 2, character: 0, ok: false },                 // b2 沒有自己的符號，而且有錯
+  ])
+  assert.deepEqual(outcomes({ ...check, mark: ({ name }) => (name === 'b2' ? marks.a2 : marks.c) }, '/a.mmv3').map(({ mark }) => mark?.symbol), ['●', '●', '○'])
 })
 
 test('換算行和欄的結果和逐行尋找相同', () => {

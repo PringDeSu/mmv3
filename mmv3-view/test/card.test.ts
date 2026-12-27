@@ -95,6 +95,18 @@ test('每個宣告一張卡片，錯誤在它所屬的宣告裡', () => {
   assert.deepEqual(names('axiom a() {} = ph;\n)'), ['axiom a', '第 11'])
 })
 
+test('自己決定符號時，卡片和引用都使用它，內容會跳脫', () => {
+  const source = `${block(base)}\n${block('theorem t() {} = ph: by { qed: ; }\nvar wff x() = "x";')}\n\`@t\` \`@ax-1\`\n`
+  const check = checkFrom('/a.mmv3.md', () => source)!
+  const mark = { symbol: '○', title: '"還沒寫"', tone: 'muted' } as const
+  const page = toPage({ ...check, mark: ({ name }) => (name === 't' || name === 'x' ? mark : undefined) }, '/a.mmv3.md')
+  const shown = '<span class="mmv3-muted" title="&#34;還沒寫&#34;">○</span>'
+  assert.equal(page.cards[1]!.html.split(shown).length - 1, 2)
+  assert.doesNotMatch(page.cards[1]!.html, /[✓✗]/)
+  assert.equal(page.inlines.get('@t')!.split(shown).length - 1, 2)            // 連結旁邊和敘述裡
+  assert.match(page.inlines.get('@ax-1')!, /<span class="mmv3-ok" title="通過">✓/)
+})
+
 const settings = '{ "entry": "./a.mmv3.md", "macros": { "inference": { "imp": "imp", "mp": "ax-mp" } } }'
 /** 從設定檔開始檢查，回傳 source 的卡片。 */
 const derived = (source: string) => {

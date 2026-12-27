@@ -1,4 +1,4 @@
-export { Books, checkFrom, checkOpen, diagnosticsByFile, isSource, lineLocator, outcomes, visibleRange, type Check } from './checker.ts'
+export { Books, checkFrom, checkOpen, diagnosticsByFile, isSource, lineLocator, outcomes, visibleRange, type Check, type Mark, type Outcome, type Tone } from './checker.ts'
 export { relativePath } from './cite.ts'
 export { findDefinition, type Definition } from './definition.ts'
 export { useMmv3 } from './markdown.ts'
