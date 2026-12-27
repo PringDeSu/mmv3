@@ -1,6 +1,6 @@
 # 開發文件：mmv3-view
 
-使用方式見 [README](../README.md)。四個 repo 的分工、版本和發布方式見 [mmv3 的開發文件](../../mmv3/docs/development.md)。
+使用方式見 [README](../README.md)。所有 repo 的分工、版本和發布方式見 [mmv3 的開發文件](../../mmv3/docs/development.md)。
 
 ## 內容
 
@@ -67,14 +67,14 @@
 npm run check    # 型別檢查 + 測試
 ```
 
-這裡直接匯出 `.ts`，不用 build。修改之後，也要在 `../mmv3-vscode` 執行 `npm run check`，在 `../mmv3-web` 執行 `npm test`。
+這裡直接匯出 `.ts`，不用 build。修改之後，也要在 `../mmv3-vscode` 和 `../mmv3-ui` 執行 `npm run check`。
 
 | 要修改 | 位置 |
 |---|---|
 | 核心新增一種宣告 | `definition.ts` 的 `USES` 和 `DECLARATIONS`，`card.ts` 的 `toBlock` |
 | 核心新增錯誤代號 | 預設會直接顯示訊息。要用公式說明時，修改 `card.ts` 的 `toLine` 和 `EXPLAINED` |
 | 卡片裡的文字 | `messages.ts` |
-| 新的 CSS 變數 | `preview.css`，也要在 mmv3-web 的 `index.css` 定義 |
+| 新的 CSS 變數 | `preview.css`，也要在 mmv3-ui 的 `ui.css` 定義 |
 
-- KaTeX 的版本範圍要和 mmv3-web 相同，因為網頁打包時只用 mmv3-web 的那一份。
+- KaTeX 的版本範圍要和 mmv3-ui 相同，因為網頁打包時只用 mmv3-ui 的那一份。
 - `markdown-it` 只在測試使用，維持在 14 版。
