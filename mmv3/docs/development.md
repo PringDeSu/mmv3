@@ -6,7 +6,7 @@
 
 ```text
 mmv3  ←  mmv3-view  ←  mmv3-vscode
-                    ←  mmv3-web
+                    ←  mmv3-ui  ←  mmv3-web
       ←  mmv3-game
 ```
 
@@ -14,6 +14,7 @@ mmv3  ←  mmv3-view  ←  mmv3-vscode
 |---|---|---|
 | `mmv3` | 語言的所有行為：語法、檢查、多個檔案、Markdown、LaTeX | 這份 |
 | `mmv3-view` | 把檢查結果變成卡片、尋找檢查的起點、跳到定義 | [development.md](../../mmv3-view/docs/development.md) |
+| `mmv3-ui` | 網頁的編輯器、預覽和宣告的列表（React） | [development.md](../../mmv3-ui/docs/development.md) |
 | `mmv3-vscode` | VS Code extension，正式寫定理的環境 | [development.md](../../mmv3-vscode/docs/development.md) |
 | `mmv3-web` | 網頁版，用來試用和暫時寫一些東西 | [development.md](../../mmv3-web/docs/development.md) |
 | `mmv3-game` | 把一本書當作地圖的證明遊戲，目前只有命令列 | [plan.md](../../mmv3-game/docs/plan.md) |
@@ -85,7 +86,7 @@ npm run grammar      # 修改 mmv3.grammar 之後，重新產生 parser.gen.ts
 |---|---|
 | `mmv3-view` | `definition.ts` 的 `USES` 和 `DECLARATIONS`，`card.ts` 怎麼顯示 |
 | `mmv3-vscode` | `syntaxes/mmv3.tmLanguage.json`。`proof` 和 `substitution` 的 `end` 也列出了宣告的關鍵字 |
-| `mmv3-web` | `language.ts` 的 `styleTags` 和 `DECLARATION` |
+| `mmv3-ui` | `language.ts` 的 `styleTags` 和 `DECLARATION` |
 | `mmv3-game` | `submit.ts` 的 `usedNames`，以及 `map.ts` 怎麼分類 |
 
 ### 測試
@@ -113,7 +114,8 @@ npm run grammar      # 修改 mmv3.grammar 之後，重新產生 parser.gen.ts
 | Repo | 需要 |
 |---|---|
 | `mmv3-view`、`mmv3-game` | `mmv3` |
-| `mmv3-vscode`、`mmv3-web` | `mmv3`、`mmv3-view` |
+| `mmv3-ui`、`mmv3-vscode` | `mmv3`、`mmv3-view` |
+| `mmv3-web` | `mmv3`、`mmv3-view`、`mmv3-ui` |
 
 每個依賴寫在 `package.json` 的兩個地方：
 
@@ -132,20 +134,21 @@ npm run grammar      # 修改 mmv3.grammar 之後，重新產生 parser.gen.ts
 ```bash
 (cd mmv3 && npm install && npm run build)
 (cd mmv3-view && npm install)
+(cd mmv3-ui && npm install)
 (cd mmv3-vscode && npm install)
 (cd mmv3-web && npm install)
 (cd mmv3-game && npm install)
 ```
 
-順序不能改變，因為 `mmv3` 要先有 `dist/`。`mmv3-view` 不用 build。
+順序不能改變，因為 `mmv3` 要先有 `dist/`。`mmv3-view` 和 `mmv3-ui` 不用 build。
 
 ### 發布新版本
 
-依 `mmv3`、`mmv3-view`、`mmv3-vscode`、`mmv3-web` 和 `mmv3-game` 的順序，對每個修改過的 repo：
+依 `mmv3`、`mmv3-view`、`mmv3-ui`、`mmv3-vscode`、`mmv3-web` 和 `mmv3-game` 的順序，對每個修改過的 repo：
 
 1. 用到上游新增的東西時，提高 `engines` 裡的版本，例如 `"mmv3": "^1.1.0"`。
 2. `npm version 1.1.0 --no-git-tag-version`，再執行 `npm install` 更新 `package-lock.json`。
-3. 執行所有檢查。`mmv3`、`mmv3-view`、`mmv3-vscode` 和 `mmv3-game` 是 `npm run check`，`mmv3-web` 是 `npm test && npm run build && npm run lint`。
+3. 執行所有檢查。`mmv3-web` 是 `npm test && npm run build && npm run lint`，其他的是 `npm run check`。
 4. Commit，合併到 `main`，加上 tag `v1.1.0`。
 
 `package-lock.json` 會記下當時旁邊的 repo 是哪個版本。要回到某個版本的 mmv3-vscode 時，切換到它的 tag，再依 lock 裡 `../mmv3` 和 `../mmv3-view` 的 `version` 切換另外兩個。

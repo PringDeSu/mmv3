@@ -24,7 +24,7 @@ theorem a1i() { ph } = imp ps ph: by {
 | 在其他程式使用：API、JSON 格式、server | [api.md](docs/api.md) |
 | 修改這個 repo，以及所有 repo 的版本 | [development.md](docs/development.md) |
 
-其他 repo 都使用這個核心：[mmv3-view](../mmv3-view) 顯示檢查結果，[mmv3-vscode](../mmv3-vscode) 是正式寫定理用的 VS Code extension，[mmv3-web](../mmv3-web) 是可以馬上試用的網頁版，[mmv3-game](../mmv3-game) 是證明遊戲。
+其他 repo 都使用這個核心：[mmv3-view](../mmv3-view) 顯示檢查結果，[mmv3-ui](../mmv3-ui) 是網頁的編輯器和預覽，[mmv3-vscode](../mmv3-vscode) 是正式寫定理用的 VS Code extension，[mmv3-web](../mmv3-web) 是可以馬上試用的網頁版，[mmv3-game](../mmv3-game) 是證明遊戲。
 
 ## 安裝
 
