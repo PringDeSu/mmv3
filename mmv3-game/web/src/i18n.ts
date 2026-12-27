@@ -30,7 +30,14 @@ export const en = {
   remove: 'Delete',
   removeGame: (name: string) => `Delete "${name}"?`,
   removeHelp: 'Your proofs in this game will be deleted. This cannot be undone.',
+  notRemoved: 'The game cannot be deleted',
   isOpen: 'This game is open in another tab. Close it first.',
+
+  // 只有下載版
+  openFolder: 'Open the folder',
+  removeToTrash: 'Its folder, with your proofs, will be moved to the trash.',
+  openOutside: 'Open in the default editor. What you save there is submitted here',
+  notSubmitted: (names: string) => `Not submitted, because these would no longer hold: ${names}`,
 
   // 更新地圖
   update: 'Update the map',
@@ -46,9 +53,9 @@ export const en = {
   updateReopened: (count: number, names: string) => `To prove again (${count}): ${names}`,
   updateWaiting: (count: number, names: string) => `No longer hold for now (${count}): ${names}`,
   updateKept: (count: number, names: string) => `Files you changed stay as they are until you start them over (${count}): ${names}`,
-  updateOrphans: (count: number, names: string) => `Files you changed that are gone from the map, moved to "My files" (${count}): ${names}`,
+  updateOrphans: (count: number, names: string) => `Files you changed that are gone from the map, kept in "My files" (${count}): ${names}`,
   updateSmall: 'Only texts, the order or proofs changed. Your proofs all still hold.',
-  notStored: 'Games cannot be saved in this browser (out of space, or storage is not allowed)',
+  notStored: 'The game cannot be saved (out of space, or writing is not allowed)',
   notRead: 'These files cannot be read',
 
   // 匯入的問題
@@ -65,12 +72,12 @@ export const en = {
   // 遊戲
   loading: 'Loading…',
   toCover: 'Back to the cover',
-  missingGame: 'This game does not exist in this browser',
+  missingGame: 'There is no such game. It may have been deleted or renamed',
   back: '← Back',
   backTo: (path: string) => `Back to ${path}`,
   notLocked: 'Ctrl+W is not locked. Click here to enter full screen',
   notLockedHelp: 'Outside full screen, Ctrl+W closes the tab',
-  notSaved: 'The latest changes could not be saved in the browser (out of space, or storage is not allowed). They will be lost when you close the tab.',
+  notSaved: 'The latest changes could not be saved (out of space, or writing is not allowed). They will be lost when you close this page.',
   openElsewhere: 'This game is open in another tab, so it can only be read here. You can continue here after closing that tab.',
   quests: 'Goals',
   chapter: 'Chapter',
@@ -165,7 +172,13 @@ export const zh: Text = {
   remove: '刪除',
   removeGame: (name) => `刪除「${name}」？`,
   removeHelp: '這份存檔裡的證明都會刪除，無法復原。',
+  notRemoved: '無法刪除存檔',
   isOpen: '這份存檔正在另一個分頁打開，請先關閉它。',
+
+  openFolder: '打開資料夾',
+  removeToTrash: '它的資料夾會移到資源回收筒，裡面有你的證明。',
+  openOutside: '用系統預設的編輯器打開，在那裡存檔後會自動提交',
+  notSubmitted: (names) => `沒有自動提交，因為會讓這些不再成立：${names}`,
 
   update: '更新地圖',
   updateOf: (name) => `選擇「${name}」的新地圖`,
@@ -180,9 +193,9 @@ export const zh: Text = {
   updateReopened: (count, names) => `要重新證明（${count}）：${names}`,
   updateWaiting: (count, names) => `暫時不成立（${count}）：${names}`,
   updateKept: (count, names) => `你改過的檔案維持原樣，按「重新開始」才會換成新的（${count}）：${names}`,
-  updateOrphans: (count, names) => `你改過、但地圖已經沒有的檔案，會移到「我的檔案」（${count}）：${names}`,
+  updateOrphans: (count, names) => `你改過、但地圖已經沒有的檔案，會列在「我的檔案」（${count}）：${names}`,
   updateSmall: '只有說明、順序或證明改變，你的證明全部仍然成立。',
-  notStored: '無法存進瀏覽器（空間不足，或瀏覽器不允許儲存）',
+  notStored: '無法寫入存檔（空間不足，或不允許寫入）',
   notRead: '無法讀取這些檔案',
 
   unreadableZip: '無法讀取這個 ZIP 檔',
@@ -197,12 +210,12 @@ export const zh: Text = {
 
   loading: '載入中…',
   toCover: '回到封面',
-  missingGame: '這個瀏覽器裡沒有這份存檔',
+  missingGame: '沒有這份存檔，可能已經刪除或改名',
   back: '← 返回',
   backTo: (path) => `回到 ${path}`,
   notLocked: 'Ctrl+W 還沒鎖定，按這裡進入全螢幕',
   notLockedHelp: '不在全螢幕時，Ctrl+W 會關閉分頁',
-  notSaved: '最新的修改存不進瀏覽器（空間不足，或瀏覽器不允許儲存），關閉分頁後會消失。',
+  notSaved: '最新的修改無法寫入存檔（空間不足，或不允許寫入），關閉後會消失。',
   openElsewhere: '這份存檔正在另一個分頁打開，所以這裡只能閱讀。關閉那個分頁後，就能在這裡繼續。',
   quests: '目標',
   chapter: '章節',

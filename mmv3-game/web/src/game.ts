@@ -1,6 +1,5 @@
-import { splitExtension } from 'mmv3-ui/path.ts'
 import { isSource } from 'mmv3-view'
-import { OWN, progress, pullPage, readPage, recordFiles, takeFrom, WORK, type Save, type Session } from '../../src/index.ts'
+import { progress, pullPage, readPage, recordFiles, WORK, type Save, type Session } from '../../src/index.ts'
 import { openFiles, unusedName, type Changes, type Files } from './import.ts'
 import { isOwn } from './ownFiles.ts'
 import type { SaveInfo, Storage } from './storage.ts'
@@ -29,6 +28,13 @@ export interface Past extends Step {
   session: Session            // 動作之前的
 }
 
+/** 其他程式改變的檔案。 */
+export interface Outside {
+  path: string
+  content: string
+  position: number            // 從哪裡開始不同
+}
+
 /** 介面看到的遊戲，每次修改後立刻存檔。 */
 export class GameStore {
   /** 上次打開的檔案。 */
@@ -39,7 +45,9 @@ export class GameStore {
   #files = new Map<string, string | undefined>()
   #info: Partial<SaveInfo> = {}
   #writing: Promise<void> | undefined
+  #isClosed = false
   readonly #listeners = new Set<() => void>()
+  readonly #outsideListeners = new Set<(files: readonly Outside[]) => void>()
 
   constructor(storage: Storage, info: SaveInfo, save: Save, work: Files, canEdit: boolean) {
     this.#storage = storage
@@ -84,9 +92,30 @@ export class GameStore {
     this.#change({ session, past }, recordFiles({ source: this.#game.source, session }), countGoals(session))
   }
 
-  /** 打開存檔時整理過的檔案，路徑是在存檔裡的。畫面已經是整理過的樣子。 */
-  adopt(changes: Changes): void {
-    if (changes.size !== 0) this.#change({}, changes)
+  /** 其他程式改變了玩家的檔案，content 是 undefined 代表刪除。已經在存檔裡了，所以不用再寫。 */
+  receive(changes: Iterable<readonly [place: string, content: string | undefined]>): void {
+    const { session } = this.#game
+    const work = new Map(this.#game.work)
+    const changed: Outside[] = []
+    for (const [place, content] of changes) {
+      const path = pathOf(session, place)
+      if (path === undefined || work.get(path) === content) continue
+      this.#files.delete(place)                 // 不能再用舊的內容蓋掉它
+      const before = work.get(path) ?? pullPage(session, path) ?? ''
+      if (content === undefined) work.delete(path)
+      else {
+        work.set(path, content)
+        changed.push({ path, content, position: firstDifference(before, content) })
+      }
+    }
+    this.#publish({ work })
+    if (changed.length !== 0) for (const listener of this.#outsideListeners) listener(changed)
+  }
+
+  /** receive 之後通知，不包含刪除的。 */
+  onOutside(listener: (files: readonly Outside[]) => void): () => void {
+    this.#outsideListeners.add(listener)
+    return () => void this.#outsideListeners.delete(listener)
   }
 
   /** 記住打開了哪個檔案。 */
@@ -99,8 +128,14 @@ export class GameStore {
     await this.#writing
   }
 
+  /** 寫完之後不再改變存檔。之後會由別的 GameStore 使用它，還開著的對話框不能蓋掉新的紀錄。 */
+  async close(): Promise<void> {
+    this.#isClosed = true
+    await this.settled()
+  }
+
   #change(changes: Partial<Game>, files: Iterable<readonly [string, string | undefined]>, info: Partial<SaveInfo> = {}): void {
-    if (!this.#game.canEdit) return
+    if (!this.#game.canEdit || this.#isClosed) return
     for (const [path, content] of files) this.#files.set(path, content)
     Object.assign(this.#info, info, { playedAt: Date.now() })
     this.#publish(changes)
@@ -147,8 +182,24 @@ export function countGoals(session: Session): Pick<SaveInfo, 'proved' | 'total'>
 }
 
 /** 檔案在存檔裡的位置。 */
-function placeOf(path: string): string {
+export function placeOf(path: string): string {
   return isOwn(path) ? path.slice(1) : `${WORK}/${path}`
+}
+
+/** 存檔裡的檔案在遊戲裡的路徑，不是給玩家編輯的是 undefined。work/ 裡不屬於地圖的，當作玩家自己的。 */
+function pathOf(session: Session, place: string): string | undefined {
+  if (!isSource(place)) return undefined
+  if (place.startsWith(`${WORK}/`)) {
+    const path = place.slice(WORK.length + 1)
+    if (pullPage(session, path) !== undefined) return path
+  }
+  return isOwn(`/${place}`) ? `/${place}` : undefined
+}
+
+function firstDifference(a: string, b: string): number {
+  let i = 0
+  while (i < a.length && a[i] === b[i]) i++
+  return i
 }
 
 /** 沒有這份存檔時是 undefined，內容不能使用時 throw UserError。 */
@@ -156,41 +207,17 @@ export async function readGame(storage: Storage, id: string, canEdit: boolean): 
   const found = await storage.read(id)
   if (!found) return undefined
   const { save } = openFiles(found.files)
-  const work = new Map(found.files)
-  const moved = moveOrphans(save.session, work)
-  const store = new GameStore(storage, found.info, save, readWork(work), canEdit)
-  store.adopt(moved)
-  return store
-}
-
-function readWork(files: Files): Files {
-  const own = [...takeFrom(OWN, files)].map(([path, content]) => [`/${OWN}/${path}`, content] as const)
-  return new Map([...takeFrom(WORK, files), ...own].filter(([path]) => isSource(path)))
-}
-
-/**
- * work/ 裡不屬於地圖的檔案變成玩家自己的，否則會看不到。它們可能是用 CLI 時自己建的，或更新之後地圖沒有了。
- * 直接修改 files，回傳改變了哪些。
- */
-function moveOrphans(session: Session, files: Map<string, string>): Changes {
-  const changes = new Map<string, string | undefined>()
-  for (const [path, content] of takeFrom(WORK, files)) {
-    if (!isSource(path) || pullPage(session, path) !== undefined) continue
-    const [name, extension] = splitExtension(path)
-    const target = unusedName(`${OWN}/${name}`, (path) => files.has(path), extension)
-    files.delete(`${WORK}/${path}`)
-    files.set(target, content)
-    changes.set(`${WORK}/${path}`, undefined).set(target, content)
-  }
-  return changes
+  const work = new Map([...found.files].flatMap(([place, content]) => {
+    const path = pathOf(save.session, place)
+    return path === undefined ? [] : [[path, content] as const]
+  }))
+  return new GameStore(storage, found.info, save, work, canEdit)
 }
 
 /** 把匯入的或新的存檔放進去，回傳它的 id。名稱重複時加上編號。 */
 export async function addGame(storage: Storage, name: string, { save, files }: { save: Save; files: Files }): Promise<string> {
   const names = new Set((await storage.list()).map(({ name }) => name))
-  const id = [...crypto.getRandomValues(new Uint8Array(8))].map((byte) => byte.toString(16).padStart(2, '0')).join('')
-  await storage.create({ id, name: unusedName(name, (name) => names.has(name)), playedAt: Date.now(), ...countGoals(save.session) }, files)
-  return id
+  return storage.create({ name: unusedName(name, (name) => names.has(name)), playedAt: Date.now(), ...countGoals(save.session) }, files)
 }
 
 /** 玩家還沒改過時，每個檔案打開後的內容。沒有定理的只能閱讀。 */

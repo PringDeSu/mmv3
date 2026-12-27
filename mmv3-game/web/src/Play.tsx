@@ -7,8 +7,9 @@ import Preview from 'mmv3-ui/Preview.tsx'
 import { findDefinition, lineLocator, type Check } from 'mmv3-view'
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { ELSEWHERE, findDeclaration, remove, submit, type SubmitResult } from '../../src/index.ts'
+import { desktop } from './desktop.ts'
 import { UserError } from './errors.ts'
-import { countGoals, toPages, type GameStore, type Step } from './game.ts'
+import { countGoals, placeOf, toPages, type GameStore, type Outside, type Step } from './game.ts'
 import type { PageProps } from './GamePage.tsx'
 import { useText, type Text } from './i18n.ts'
 import { countByFile, firstPage, toChapters, toOutline, type Chapter, type Quest } from './outline.ts'
@@ -53,7 +54,10 @@ export default function Play({ store, tools, dark, vim, say }: PageProps & { sto
   const [target, setTarget] = useState<{ cursor?: number }>({})
   const [visited, setVisited] = useState<Location[]>([])      // 每次跳走之前的位置，最近的在最後
   const [line, setLine] = useState<number>()                  // 游標在第幾行。剛打開檔案，還不知道時是 undefined
-  const [report, setReport] = useState<string>()              // 剛才提交的結果
+  // 剛才提交的結果。存檔重新載入之後就不適用了
+  const [said, setSaid] = useState<{ store: GameStore; report: string | undefined }>()
+  const report = said?.store === store ? said.report : undefined
+  const setReport = useCallback((report: string | undefined) => setSaid({ store, report }), [store])
   const chapterOf = (path: string) => chapters.find(({ quests }) => quests.some(({ file }) => file === path))
   const [chapterPath, setChapterPath] = useState(() => (chapterOf(open) ?? chapters.find(({ quests }) => findNext([{ quests }])))?.path)
   const chapter = chapters.find(({ path }) => path === chapterPath) ?? chapters[0]
@@ -150,19 +154,14 @@ export default function Play({ store, tools, dark, vim, say }: PageProps & { sto
   const edit = useCallback((content: string) => {
     store.edit(open, content)
     setReport(undefined)
-  }, [store, open])
+  }, [store, open, setReport])
 
   const send = () => {
     if (readOnly) return
     // 可能還在等待檢查，所以用目前的內容再算一次
     const result = submit(session, open, content)
     if (countNew(result) === 0) return setReport(text.nothingToSubmit)
-    const apply = () => {
-      store.apply(result.session, { kind: 'submit', names: [...result.accepted, ...result.replaced] })
-      setReport(describe(result))
-      const after = countGoals(result.session)
-      if (after.proved === total && proved !== total) say({ title: text.complete, help: text.completeHelp(total) })
-    }
+    const apply = () => setReport(accept(result))
     if (result.waiting.length === 0) return apply()
     say({
       title: text.breaks(result.waiting.length),
@@ -172,9 +171,36 @@ export default function Play({ store, tools, dark, vim, say }: PageProps & { sto
       onAccept: apply,
     })
   }
-  const describe = ({ accepted, replaced, restored }: SubmitResult) => (
-    [text.submitted([...accepted, ...replaced].join(', ')), ...(restored.length === 0 ? [] : [text.restored(restored.join(', '))])].join(' · ')
-  )
+  /** 套用提交的結果，回傳給玩家看的說明。 */
+  const accept = ({ session, accepted, replaced, restored }: SubmitResult): string => {
+    const names = [...accepted, ...replaced]
+    const [before, after] = [countGoals(store.get().session), countGoals(session)]
+    store.apply(session, { kind: 'submit', names })
+    if (after.proved === after.total && before.proved !== before.total) say({ title: text.complete, help: text.completeHelp(after.total) })
+    return [text.submitted(names.join(', ')), ...(restored.length === 0 ? [] : [text.restored(restored.join(', '))])].join(' · ')
+  }
+
+  /** 在其他編輯器存檔就是提交，因為那裡沒有按鈕。需要玩家同意的留給這裡的按鈕。 */
+  const receive = useEffectEvent((files: readonly Outside[]) => {
+    const { path, position } = files.at(-1)!
+    if (path === open) setTarget({ cursor: position })
+    else jump({ path, cursor: position })
+    // 對話框裡的決定是根據現在的 environment
+    if (document.querySelector('dialog[open]')) return
+    const reports = files.flatMap(({ path, content }) => {
+      const result = submit(store.get().session, path, content)
+      if (countNew(result) === 0) return []
+      return result.waiting.length === 0 ? accept(result) : text.notSubmitted(result.waiting.join(', '))
+    })
+    setReport(reports.length === 0 ? undefined : reports.join(' · '))
+  })
+  useEffect(() => store.onOutside((files) => receive(files)), [store])
+  const openOutside = async () => {
+    // 還沒改過的只在畫面上
+    if (!work.has(open)) store.edit(open, content)
+    await store.settled()
+    await desktop!.show(game.id, placeOf(open))
+  }
 
   const undo = () => {
     const step = store.undo()
@@ -202,7 +228,7 @@ export default function Play({ store, tools, dark, vim, say }: PageProps & { sto
   })
   const renameFile = (from: string) => say({
     title: text.rename,
-    path: ownName(from),
+    path: from.slice(from.indexOf('/', 1) + 1),
     accept: text.apply,
     onAccept: (input) => explain(() => {
       // 沒有寫副檔名時維持原本的格式，否則 Markdown 會變成都是錯誤
@@ -278,6 +304,7 @@ export default function Play({ store, tools, dark, vim, say }: PageProps & { sto
             <span className="text-truncate font-monospace small" title={toShown(open)}>{open.slice(open.lastIndexOf('/') + 1)}</span>
             {readOnly && <span className="badge text-bg-secondary">{text.readOnly}</span>}
             <span className="me-auto" />
+            {desktop && !readOnly && <Action icon="↗" label={text.openOutside} onClick={() => void openOutside()} />}
             {canRestart && <button className="btn btn-sm btn-outline-secondary text-nowrap" onClick={restart}>{text.restart}</button>}
             {!readOnly && (
               <button className="btn btn-sm btn-primary text-nowrap" disabled={check !== undefined && count === 0} title={text.submitHelp} onClick={send}>

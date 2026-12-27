@@ -17,8 +17,8 @@
     "build": "vite build web",
     "preview": "vite preview web",
     "typecheck": "tsc -p tsconfig.browser.json && tsc -p . && tsc -p web && tsc -p web/tsconfig.node.json",
-    "lint": "oxlint web",
-    "test": "node --test 'test/**/*.test.ts' 'web/test/**/*.test.ts'",
+    "lint": "oxlint web desktop",
+    "test": "node --test 'test/**/*.test.ts' 'web/test/**/*.test.ts' 'desktop/test/*.test.ts'",
     "check": "npm run typecheck && npm run lint && npm test && npm run build"
   },
   "dependencies": {

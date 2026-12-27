@@ -1,0 +1,64 @@
+{
+  "name": "mmv3-game-desktop",
+  "productName": "mmv3 game",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Prove every theorem on the map",
+  "author": "PringDeSu",
+  "type": "module",
+  "main": "main.ts",
+  "desktopName": "mmv3-game.desktop",
+  "scripts": {
+    "start": "npm --prefix .. run build && electron .",
+    "check": "tsc -p .",
+    "dist": "npm --prefix .. run build && electron-builder"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "mmv3-game",
+    "artifactName": "mmv3-game-${version}-${os}-${arch}.${ext}",
+    "files": [
+      "main.ts",
+      "saves.ts",
+      "preload.cjs",
+      "icon.png",
+      {
+        "from": "../web/dist",
+        "to": "web"
+      }
+    ],
+    "electronLanguages": [
+      "en-US",
+      "zh-TW",
+      "zh-CN"
+    ],
+    "electronFuses": {
+      "runAsNode": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "onlyLoadAppFromAsar": true,
+      "grantFileProtocolExtraPrivileges": false
+    },
+    "linux": {
+      "target": "AppImage",
+      "category": "Education",
+      "icon": "icon.png",
+      "executableName": "mmv3-game",
+      "syncDesktopName": true
+    },
+    "win": {
+      "target": "nsis",
+      "icon": "icon.png"
+    },
+    "mac": {
+      "target": "dmg",
+      "category": "public.app-category.education",
+      "icon": "icon.png"
+    }
+  }
+}

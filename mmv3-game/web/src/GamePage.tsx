@@ -1,8 +1,9 @@
 import type { Message } from 'mmv3-ui/MessageBox.tsx'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Problem } from './Cover.tsx'
+import { desktop } from './desktop.ts'
 import { UserError } from './errors.ts'
-import { readGame, type GameStore } from './game.ts'
+import { GameStore, readGame } from './game.ts'
 import { useText } from './i18n.ts'
 import { holdSave } from './lock.ts'
 import Play from './Play.tsx'
@@ -19,7 +20,7 @@ export interface PageProps {
 export default function GamePage({ id, ...props }: PageProps & { id: string }) {
   const text = useText()
   const loaded = useGame(id)
-  if (loaded && !(loaded instanceof UserError)) return <Play store={loaded} {...props} />
+  if (loaded instanceof GameStore) return <Play store={loaded} {...props} />
   return (
     <div className="vh-100 d-flex flex-column">
       <header className="d-flex justify-content-end gap-2 p-3">{props.tools}</header>
@@ -44,10 +45,25 @@ function useGame(id: string): GameStore | UserError | undefined {
       return result
     }
     void holdSave(id, signal, () => void load(false), async () => {
-      const result = await load(true)
+      let current: GameStore | UserError | undefined
+      const reload = async () => {
+        if (current instanceof GameStore) await current.close()
+        if (!signal.aborted) current = await load(true)
+      }
+      // 依序處理。要在讀取之前就開始監看，才不會漏掉中間的改變
+      let last = Promise.resolve()
+      const stop = desktop?.watch(id, ({ drafts, isRecordChanged }) => {
+        last = last.then(() => {
+          if (isRecordChanged || !(current instanceof GameStore)) return reload()
+          current.receive(drafts)
+        })
+      })
+      last = last.then(reload)
       await left
+      stop?.()
+      await last
       // 還沒寫完就放開的話，下一個分頁會讀到舊的
-      if (!(result instanceof UserError)) await result.settled()
+      if (current instanceof GameStore) await current.close()
     })
     return () => controller.abort()
   }, [id])

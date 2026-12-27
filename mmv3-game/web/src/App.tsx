@@ -5,6 +5,7 @@ import { LanguageContext, useLanguage } from 'mmv3-ui/text.ts'
 import { useDarkMode } from 'mmv3-ui/theme.ts'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Cover from './Cover.tsx'
+import { desktop } from './desktop.ts'
 import GamePage from './GamePage.tsx'
 import { texts } from './i18n.ts'
 import { useRoute } from './route.ts'
@@ -25,7 +26,7 @@ export default function App() {
   const boxes = useRef(0)
   const say = useCallback((message: Message) => setBox({ key: ++boxes.current, message }), [])
 
-  const lockWanted = vim === '1' && lockCtrlW === '1'
+  const lockWanted = !desktop && vim === '1' && lockCtrlW === '1'
   const locked = useKeyboardLock(lockWanted)
   const lock = async () => {
     if (await lockKeyboard()) return
@@ -55,7 +56,7 @@ export default function App() {
 
   return (
     <LanguageContext value={language}>
-      <Settings ref={settings} language={languageSetting} theme={theme} vimMode={vim === '1'} lockCtrlW={lockCtrlW === '1'}
+      <Settings ref={settings} language={languageSetting} theme={theme} vimMode={vim === '1'} lockCtrlW={desktop ? undefined : lockCtrlW === '1'}
         onLanguage={setLanguage}
         onTheme={setTheme}
         onVimMode={(enabled) => setVim(enabled ? '1' : '0')}

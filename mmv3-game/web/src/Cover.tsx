@@ -2,13 +2,14 @@ import type { Message } from 'mmv3-ui/MessageBox.tsx'
 import TeX from 'mmv3-ui/TeX.tsx'
 import { useCallback, useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react'
 import { BUILT_IN, BUILT_IN_GOALS, FORMULAS } from './builtin.ts'
+import { desktop } from './desktop.ts'
 import { UserError } from './errors.ts'
 import { addGame, countGoals } from './game.ts'
-import { useText } from './i18n.ts'
+import { useText, type Text } from './i18n.ts'
 import { findGames, openFiles, startGame, toZip, type Book, type Files } from './import.ts'
 import { whenUnused } from './lock.ts'
 import ProgressBar from './ProgressBar.tsx'
-import { goTo } from './route.ts'
+import { goTo, linkTo } from './route.ts'
 import { Action } from './Sidebar.tsx'
 import { storage, type SaveInfo, type Storage } from './storage.ts'
 import { describeUpdate, planUpdate } from './update.ts'
@@ -96,14 +97,14 @@ export default function Cover({ tools, say }: Props) {
   }
 
   /** 使用或改變已經有的存檔。 */
-  const change = async (run: (storage: Storage) => Promise<void>) => {
+  const change = async (run: (storage: Storage) => Promise<void>, failure = (text: Text) => text.notStored) => {
     setProblem(undefined)
     try {
       await run(await storage())
       await refresh()
     } catch (error) {
       console.error(error)
-      setProblem(new UserError((text) => text.notStored))
+      setProblem(new UserError(failure))
     }
   }
   const rename = ({ id, name }: SaveInfo) => say({
@@ -113,17 +114,17 @@ export default function Cover({ tools, say }: Props) {
     onAccept: (input) => {
       const name = input.trim()
       if (name === '') return text.noName
-      void change((storage) => storage.write(id, new Map(), { name }))
+      void change((storage) => storage.rename(id, name))
     },
   })
   const remove = ({ id, name }: SaveInfo) => say({
     title: text.removeGame(name),
-    help: text.removeHelp,
+    help: desktop ? text.removeToTrash : text.removeHelp,
     accept: text.remove,
     isDanger: true,
     onAccept: () => void change(async (storage) => {
       if (!await whenUnused(id, () => storage.remove(id))) say({ title: text.isOpen })
-    }),
+    }, (text) => text.notRemoved),
   })
   const exportGame = ({ id, name }: SaveInfo) => change(async (storage) => {
     const found = await storage.read(id)
@@ -161,7 +162,7 @@ export default function Cover({ tools, say }: Props) {
                 <ul className="game-list">
                   {saves.map((save) => (
                     <li key={save.id} className="game-row">
-                      <a className="game-open" href={`#${save.id}`}>
+                      <a className="game-open" href={linkTo(save.id)}>
                         <span className="game-name">{save.name}</span>
                         <ProgressBar {...save} />
                       </a>
@@ -172,6 +173,7 @@ export default function Cover({ tools, say }: Props) {
                         setUpdating(save)
                       }} />
                       <Action icon="⭳" label={text.export} onClick={() => void exportGame(save)} />
+                      {desktop && <Action icon="↗" label={text.openFolder} onClick={() => void desktop!.show(save.id)} />}
                       <Action icon="×" label={text.remove} onClick={() => remove(save)} />
                     </li>
                   ))}

@@ -28,8 +28,10 @@ class MemoryStorage implements Storage {
   async read(id: string) {
     return this.saves.get(id)
   }
-  async create(info: SaveInfo, files: Files) {
-    this.saves.set(info.id, { info, files })
+  async create(info: Omit<SaveInfo, 'id'>, files: Files) {
+    const id = String(this.saves.size)
+    this.saves.set(id, { info: { id, ...info }, files })
+    return id
   }
   async write(id: string, changes: Changes, info: Partial<SaveInfo>) {
     this.writes++
@@ -37,6 +39,9 @@ class MemoryStorage implements Storage {
     if (this.isBroken) throw new Error('壞了')
     const before = this.saves.get(id)!
     this.saves.set(id, { info: { ...before.info, ...info }, files: withChanges(before.files, changes) })
+  }
+  async rename(id: string, name: string) {
+    this.saves.get(id)!.info.name = name
   }
   async remove(id: string) {
     this.saves.delete(id)
@@ -145,24 +150,58 @@ test('自己的檔案放在 my/，刪除地圖的檔案會變回還沒改過的�
   assert.deepEqual(store.get().work, new Map([['/my/b/c.mmv3', '// a']]))
 })
 
-test('work/ 裡不屬於地圖的檔案會變成自己的，其他檔案不顯示', async () => {
+test('work/ 裡不屬於地圖的檔案也是自己的，留在原本的位置', async () => {
   const storage = new MemoryStorage()
   const files = new Map([...NEW.files, ['work/t.mmv3', DRAFT], ['work/tmp.mmv3.md', '1'], ['my/tmp.mmv3.md', '2'], ['work/base.mmv3', '3'], ['work/book.settings.json', '{}']])
   const id = await addGame(storage, 'x', openFiles(files))
-  const expected = new Map([['t.mmv3', DRAFT], ['/my/tmp.mmv3.md', '2'], ['/my/tmp 2.mmv3.md', '1'], ['/my/base.mmv3', '3']])
+  const store = (await readGame(storage, id, true))!
+  assert.deepEqual(store.get().work, new Map([['t.mmv3', DRAFT], ['/work/tmp.mmv3.md', '1'], ['/work/base.mmv3', '3'], ['/my/tmp.mmv3.md', '2']]))
+  store.edit('/work/tmp.mmv3.md', '4')
+  await store.settled()
+  assert.equal(storage.saves.get(id)!.files.get('work/tmp.mmv3.md'), '4')
+})
 
-  const reader = (await readGame(storage, id, false))!
-  await reader.settled()
-  assert.deepEqual(new Map([...reader.get().work].sort()), new Map([...expected].sort()))
-  assert.equal(storage.writes, 0)
+test('其他程式改變的檔案，不用再寫，並告訴介面從哪裡開始不同', async () => {
+  const { storage, store } = await open()
+  store.edit('/my/a.mmv3', 'abc')
+  store.edit('/my/b.mmv3', '')
+  await store.settled()
+  const { writes } = storage
+  const seen: unknown[] = []
+  store.onOutside((files) => seen.push(files))
+  store.receive([['my/a.mmv3', 'abd'], ['my/b.mmv3', undefined], ['work/t.mmv3', DRAFT], ['work/new.mmv3', 'x'], ['work/x.json', '{}'], ['map/t.mmv3', 'x']])
+  assert.deepEqual(store.get().work, new Map([['/my/a.mmv3', 'abd'], ['t.mmv3', DRAFT], ['/work/new.mmv3', 'x']]))
+  // 地圖的檔案和還沒改過時比較
+  const page = toPages(store.get().session).get('t.mmv3')!.content
+  const position = [...DRAFT].findIndex((letter, i) => letter !== page[i])
+  assert.ok(position > 0)
+  assert.deepEqual(seen, [[{ path: '/my/a.mmv3', content: 'abd', position: 2 }, { path: 't.mmv3', content: DRAFT, position }, { path: '/work/new.mmv3', content: 'x', position: 0 }]])
+  // 相同的不算改變
+  store.receive([['my/a.mmv3', 'abd']])
+  await store.settled()
+  assert.equal(seen.length, 1)
+  assert.equal(storage.writes, writes)
+})
 
-  for (const writes of [1, 1]) {
-    const store = (await readGame(storage, id, true))!
-    await store.settled()
-    assert.deepEqual(new Map([...store.get().work].sort()), new Map([...expected].sort()))
-    assert.equal(storage.writes, writes)
-  }
-  assert.equal(storage.saves.get(id)!.files.has('work/tmp.mmv3.md'), false)
+test('還沒寫的舊內容不會蓋掉其他程式寫的', async () => {
+  const { storage, store } = await open()
+  store.edit('/my/a.mmv3', '1')
+  store.edit('/my/a.mmv3', '2')         // 等上一次寫完
+  store.receive([['my/a.mmv3', '3']])
+  await store.settled()
+  assert.equal(store.get().work.get('/my/a.mmv3'), '3')
+  assert.notEqual(storage.saves.get('0')!.files.get('my/a.mmv3'), '2')
+})
+
+test('關閉之後不再改變存檔', async () => {
+  const { storage, id, store } = await open()
+  store.edit('/my/a.mmv3', '1')
+  await store.close()
+  store.edit('/my/a.mmv3', '2')
+  store.apply(submit(store.get().session, 't.mmv3', DRAFT).session, STEP)
+  await store.settled()
+  const { files } = storage.saves.get(id)!
+  assert.deepEqual([files.get('my/a.mmv3'), files.get('accepted.mmv3')], ['1', ''])
 })
 
 test('沒有這份存檔', async () => {
