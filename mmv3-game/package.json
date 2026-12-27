@@ -1,0 +1,22 @@
+{
+  "name": "mmv3-game",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "engines": {
+    "node": ">=24.2",
+    "mmv3": "^1.1.0"
+  },
+  "scripts": {
+    "typecheck": "tsc -p .",
+    "test": "node --test 'test/**/*.test.ts'",
+    "check": "npm run typecheck && npm test"
+  },
+  "dependencies": {
+    "mmv3": "file:../mmv3"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "~7.1.2"
+  }
+}
