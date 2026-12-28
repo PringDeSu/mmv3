@@ -46,7 +46,7 @@ npm run dist         # 做成安裝檔，放在 desktop/dist/
 - 同一份存檔也可以用[命令列](#命令列)，遊戲會跟著更新。命令列的存檔放進 `mmv3-game/` 就會出現在封面。
 - 存檔要放在別的地方時，加上 `--saves=<資料夾>`，例如 `npm start -- --saves=$HOME/games`。
 
-安裝檔只能做目前系統的：Linux 是 AppImage，Windows 是 `.exe`，macOS 是 `.dmg`。
+安裝檔只能做目前系統的：Linux 是 AppImage，Windows 是 `.exe`，macOS 是 `.dmg`。[GitHub Actions](../mmv3/docs/development.md#github-actions) 可以做出全部。
 
 ## 命令列
 

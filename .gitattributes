@@ -1,0 +1,2 @@
+# Windows 上也用 \n，否則測試會不通過
+* text=auto eol=lf

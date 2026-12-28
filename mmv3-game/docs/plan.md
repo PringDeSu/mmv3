@@ -586,7 +586,7 @@ Electron 載入同一份網頁。選它而不是 Tauri，是因為卡片的部�
 1. **`mmv3-ui`**（完成）：`Settings` 的 Ctrl+W 可以不顯示。
 2. **視窗和存檔資料夾**（完成）：`desktop/`，網頁的 `storage.ts` 在下載版改用它。
 3. **使用其他編輯器**（完成）：監看、自動提交、用其他編輯器打開。
-4. **打包**：用 `electron-builder` 做成 Linux 的 AppImage（完成）、Windows 的安裝檔和 macOS 的 dmg。後兩個設定好了，但要在那個系統上做，還沒有試過。沒有簽章，所以第一次打開時系統會警告。
+4. **打包**：用 `electron-builder` 做成 Linux 的 AppImage（完成）、Windows 的安裝檔和 macOS 的 dmg。後兩個要在那個系統上做，由 [GitHub Actions](../../mmv3/docs/development.md#github-actions) 處理，還沒有試過。沒有憑證，所以第一次打開時系統會警告。
 5. **發布**（完成）：和網頁版的第 6 步一起。還沒有自動更新，要等決定放在哪裡下載。
 
 ### 6. 假設和開發模式

@@ -153,6 +153,25 @@ npm run grammar      # 修改 mmv3.grammar 之後，重新產生 parser.gen.ts
 3. 執行所有檢查。`mmv3-web` 是 `npm test && npm run build && npm run lint`，其他的是 `npm run check`。
 4. Commit，合併到 `main`，加上 tag。名稱以專案開頭，例如 `mmv3-view-v1.1.0`。
 
-`mmv3-game` 的 `desktop/` 有自己的 `package.json`，第 2 步也要在那裡做一次，版本要相同，測試會檢查。最後在 `desktop/` 執行 `npm run dist`，做出目前系統的安裝檔。
+`mmv3-game` 的 `desktop/` 有自己的 `package.json`，第 2 步也要在那裡做一次，版本要相同，測試會檢查。上傳 `mmv3-game-v*` 的 tag 之後，GitHub 會做出三個系統的安裝檔，見下面。
 
 要回到某個版本時，切換到它的 tag，其他專案也會是當時的內容。
+
+## GitHub Actions
+
+| 檔案 | 什麼時候 | 做什麼 |
+|---|---|---|
+| `check.yml` | push 到 `main`，以及 PR | 執行所有專案的檢查。`main` 通過之後更新網站 |
+| `desktop.yml` | 上傳 `mmv3-game-v*` 的 tag，或手動執行 | 在 Linux、Windows 和 macOS 測試並打包下載版。有 tag 時放進草稿的 Release，確認後再自己發布 |
+
+- 專案的順序和安裝方式改變時，這兩個檔案也要改。
+- 安裝檔沒有憑證，所以第一次打開時系統會警告。macOS 的用 ad-hoc 簽章，完全沒有簽章的話，Apple 晶片的 Mac 不會執行。
+
+### 網站
+
+`node site/build.ts` 把首頁（`site/index.html`）、mmv3-game（`game/`）和 mmv3-web（`web/`）放在 `site/dist/`。
+
+- 兩個網頁的 `base` 是 `./`，所以網站可以放在任何路徑。
+- 兩個網頁在同一個網域，會共用瀏覽器的儲存空間，所以名稱不能重複：mmv3-web 的以 `mmv3:` 開頭，mmv3-game 的以 `mmv3-game:` 開頭。
+- 玩家的存檔跟著網域。改變路徑沒有影響，換網域就看不到原本的存檔。
+- 第一次使用前，要在 repo 的 Settings → Pages 把 Source 設成 GitHub Actions。Repo 不公開時不會更新網站，因為免費帳號不能使用 GitHub Pages。

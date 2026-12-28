@@ -1,0 +1,78 @@
+# 檢查所有專案。main 通過之後，把網頁放到 GitHub Pages
+name: Check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: '**/package-lock.json'
+      - name: Install
+        run: |
+          for project in mmv3 mmv3-view mmv3-ui mmv3-vscode mmv3-web mmv3-game mmv3-game/desktop; do
+            echo "::group::$project"
+            (cd "$project" && npm ci)
+            echo "::endgroup::"
+          done
+      # 最先，因為其他專案使用它的 dist/
+      - name: mmv3
+        run: npm run check
+        working-directory: mmv3
+      - name: mmv3-view
+        run: npm run check
+        working-directory: mmv3-view
+      - name: mmv3-ui
+        run: npm run check
+        working-directory: mmv3-ui
+      - name: mmv3-web
+        run: npm test && npm run lint
+        working-directory: mmv3-web
+      - name: mmv3-game
+        run: npm run check && npm --prefix desktop run check
+        working-directory: mmv3-game
+      # 測試會啟動真正的 VS Code。Runner 沒有安裝，而且要用 .deb，它的 sandbox 才有正確的權限
+      - name: Install VS Code
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/code.deb" https://update.code.visualstudio.com/latest/linux-deb-x64/stable
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y "$RUNNER_TEMP/code.deb"
+      - name: mmv3-vscode
+        run: npm run check
+        working-directory: mmv3-vscode
+      - name: Build the site
+        run: node site/build.ts
+      # 免費帳號只有公開的 repo 可以使用 GitHub Pages
+      - uses: actions/upload-pages-artifact@v5
+        if: github.ref == 'refs/heads/main' && !github.event.repository.private
+        with:
+          path: site/dist
+
+  deploy:
+    needs: check
+    if: github.ref == 'refs/heads/main' && !github.event.repository.private
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    concurrency: pages
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v5

@@ -1,0 +1,105 @@
+# 做出三個系統的安裝檔。加上 mmv3-game-v* 的 tag 時，另外放進草稿的 Release，確認後再自己發布
+name: Desktop
+
+on:
+  push:
+    tags: ['mmv3-game-v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # 網頁在每個系統都相同，只打包一次
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: '**/package-lock.json'
+      - name: Check the version
+        if: github.ref_type == 'tag'
+        run: test "$GITHUB_REF_NAME" = "mmv3-game-v$(node -p "require('./mmv3-game/package.json').version")"
+      - name: Install
+        run: |
+          for project in mmv3 mmv3-view mmv3-ui mmv3-game; do
+            (cd "$project" && npm ci)
+          done
+      - run: npm run build
+        working-directory: mmv3
+      - run: npm run build
+        working-directory: mmv3-game
+      - uses: actions/upload-artifact@v7
+        with:
+          name: web
+          path: |
+            mmv3/dist
+            mmv3-game/web/dist
+          if-no-files-found: error
+          retention-days: 1
+
+  package:
+    needs: web
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: '**/package-lock.json'
+      - uses: actions/download-artifact@v8
+        with:
+          name: web
+      - name: Install
+        run: |
+          for project in mmv3 mmv3-game mmv3-game/desktop; do
+            (cd "$project" && npm ci)
+          done
+      # 讀寫和監看檔案在每個系統都不同，所以每個系統都要測試
+      - name: Test
+        run: node --test 'desktop/test/*.test.ts'
+        working-directory: mmv3-game
+      # 有 tag 時它會想自己上傳，所以要指定 never
+      - name: Package
+        run: npx electron-builder --publish never
+        working-directory: mmv3-game/desktop
+      - uses: actions/upload-artifact@v7
+        with:
+          name: desktop-${{ matrix.os }}
+          path: |
+            mmv3-game/desktop/dist/*.AppImage
+            mmv3-game/desktop/dist/*.exe
+            mmv3-game/desktop/dist/*.dmg
+          if-no-files-found: error
+
+  release:
+    needs: package
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: desktop-*
+          path: files
+          merge-multiple: true
+      - name: Create a draft release
+        run: gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "mmv3 game ${GITHUB_REF_NAME#mmv3-game-v}" --notes '' files/*
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
