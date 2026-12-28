@@ -7,7 +7,7 @@
 ```text
 mmv3  ←  mmv3-view  ←  mmv3-vscode
                     ←  mmv3-ui  ←  mmv3-web
-      ←  mmv3-game
+                                ←  mmv3-game
 ```
 
 | Repo | 負責 | 開發文件 |
@@ -17,7 +17,7 @@ mmv3  ←  mmv3-view  ←  mmv3-vscode
 | `mmv3-ui` | 網頁的編輯器、預覽和宣告的列表（React） | [development.md](../../mmv3-ui/docs/development.md) |
 | `mmv3-vscode` | VS Code extension，正式寫定理的環境 | [development.md](../../mmv3-vscode/docs/development.md) |
 | `mmv3-web` | 網頁版，用來試用和暫時寫一些東西 | [development.md](../../mmv3-web/docs/development.md) |
-| `mmv3-game` | 把一本書當作地圖的證明遊戲，目前只有命令列 | [plan.md](../../mmv3-game/docs/plan.md) |
+| `mmv3-game` | 把一本書當作地圖的證明遊戲，有網頁、下載版（Electron）和命令列 | [plan.md](../../mmv3-game/docs/plan.md) |
 
 - 所有 repo 要放在同一個資料夾，因為它們用相對路徑互相連結。
 - 只有正式寫定理時才需要的功能，例如第三方 macro 和展開 `derive`，放在 `mmv3-vscode`，不放在 `mmv3-web`。
@@ -113,9 +113,10 @@ npm run grammar      # 修改 mmv3.grammar 之後，重新產生 parser.gen.ts
 
 | Repo | 需要 |
 |---|---|
-| `mmv3-view`、`mmv3-game` | `mmv3` |
+| `mmv3-view` | `mmv3` |
 | `mmv3-ui`、`mmv3-vscode` | `mmv3`、`mmv3-view` |
 | `mmv3-web` | `mmv3`、`mmv3-view`、`mmv3-ui` |
+| `mmv3-game` | `mmv3`，網頁還需要 `mmv3-view` 和 `mmv3-ui`。這兩個寫在 `devDependencies`，因為命令列不需要 |
 
 每個依賴寫在 `package.json` 的兩個地方：
 
@@ -138,6 +139,7 @@ npm run grammar      # 修改 mmv3.grammar 之後，重新產生 parser.gen.ts
 (cd mmv3-vscode && npm install)
 (cd mmv3-web && npm install)
 (cd mmv3-game && npm install)
+(cd mmv3-game/desktop && npm install)     # 只有下載版需要，包含 Electron，比較大
 ```
 
 順序不能改變，因為 `mmv3` 要先有 `dist/`。`mmv3-view` 和 `mmv3-ui` 不用 build。
@@ -150,5 +152,7 @@ npm run grammar      # 修改 mmv3.grammar 之後，重新產生 parser.gen.ts
 2. `npm version 1.1.0 --no-git-tag-version`，再執行 `npm install` 更新 `package-lock.json`。
 3. 執行所有檢查。`mmv3-web` 是 `npm test && npm run build && npm run lint`，其他的是 `npm run check`。
 4. Commit，合併到 `main`，加上 tag `v1.1.0`。
+
+`mmv3-game` 的 `desktop/` 有自己的 `package.json`，第 2 步也要在那裡做一次，版本要相同，測試會檢查。最後在 `desktop/` 執行 `npm run dist`，做出目前系統的安裝檔。
 
 `package-lock.json` 會記下當時旁邊的 repo 是哪個版本。要回到某個版本的 mmv3-vscode 時，切換到它的 tag，再依 lock 裡 `../mmv3` 和 `../mmv3-view` 的 `version` 切換另外兩個。
