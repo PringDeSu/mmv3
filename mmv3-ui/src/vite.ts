@@ -1,7 +1,9 @@
+import { fileURLToPath } from 'node:url'
+
 // 給使用這些元件的 vite.config.ts。只在 Node 執行，元件不能 import 它
 
 const SHARED = /^(@lezer\/(common|lr|highlight|markdown)|katex)$/
-const HERE = new URL('./Editor.tsx', import.meta.url).pathname
+const HERE = fileURLToPath(new URL('./Editor.tsx', import.meta.url))
 
 /** 和 Vite 的 Plugin 相容的部分。不依賴 vite，因為每個程式使用自己的版本。 */
 interface SharePlugin {

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { fileURLToPath } from 'node:url'
 import { strToU8, zipSync } from 'fflate'
 import { submit } from '../../src/index.ts'
 import { UserError } from '../src/errors.ts'
@@ -10,7 +11,7 @@ import { en, zh } from '../src/i18n.ts'
 
 function readFolder(folder: URL): Files {
   const paths = readdirSync(folder, { recursive: true, encoding: 'utf8' }).filter(isUseful).map((path) => path.replaceAll('\\', '/'))
-  return new Map(paths.sort().map((path) => [path, readFileSync(join(folder.pathname, path), 'utf8')]))
+  return new Map(paths.sort().map((path) => [path, readFileSync(join(fileURLToPath(folder), path), 'utf8')]))
 }
 
 const MAP = readFolder(new URL('../src/maps/macro-book/', import.meta.url))
