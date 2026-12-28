@@ -1,13 +1,13 @@
 {
   "name": "mmv3-game",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "module",
   "engines": {
     "node": ">=24.2",
     "mmv3": "^1.1.0",
-    "mmv3-view": "^1.1.0",
-    "mmv3-ui": "^0.1.0"
+    "mmv3-view": "^1.2.0",
+    "mmv3-ui": "^1.0.0"
   },
   "bin": {
     "mmv3-game": "src/cli.ts"
