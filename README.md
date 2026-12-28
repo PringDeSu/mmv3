@@ -19,3 +19,5 @@ theorem a1i() { ph } = imp ps ph: by {
 [mmv3-view](mmv3-view) 和 [mmv3-ui](mmv3-ui) 是它們共用的程式。
 
 需要 Node 24.2 以上。每個專案的 README 都有安裝的步驟。要修改程式，或想知道它們怎麼分工，見[開發文件](mmv3/docs/development.md)。
+
+使用 [MIT 授權](LICENSE)。

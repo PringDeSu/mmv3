@@ -2,6 +2,7 @@
   "name": "mmv3-game-desktop",
   "productName": "mmv3 game",
   "private": true,
+  "license": "MIT",
   "version": "1.1.0",
   "description": "Prove every theorem on the map",
   "author": "PringDeSu",

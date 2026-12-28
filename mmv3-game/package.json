@@ -1,6 +1,7 @@
 {
   "name": "mmv3-game",
   "private": true,
+  "license": "MIT",
   "version": "1.1.0",
   "type": "module",
   "engines": {

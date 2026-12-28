@@ -3,6 +3,7 @@
   "displayName": "mmv3",
   "description": "在 VS Code 裡寫 mmv3 證明",
   "private": true,
+  "license": "MIT",
   "version": "1.1.0",
   "publisher": "mmv3",
   "type": "module",
