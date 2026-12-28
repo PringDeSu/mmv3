@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { appendFileSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import * as vscode from 'vscode'
 
 const root = vscode.workspace.workspaceFolders![0]!.uri
@@ -244,8 +244,39 @@ const tests: Record<string, () => Promise<void>> = {
   },
 }
 
+/**
+ * 檔案監看在背景啟動，在慢的機器上（例如 GitHub Actions）啟動後幾秒內的修改會被漏掉。
+ * 重複寫入一個檔案，直到收到通知。和 extension 監看相同的檔案，所以用的是同一個監看。
+ */
+async function watcherReady(): Promise<void> {
+  const probe = uri('probe.mmv3')
+  const watcher = vscode.workspace.createFileSystemWatcher('**/{*.mmv3,*.mmv3.md,book.settings.json}')
+  try {
+    const seen = new Promise<void>((resolve) => {
+      watcher.onDidCreate(() => resolve())
+      watcher.onDidChange(() => resolve())
+    })
+    const end = Date.now() + 30_000
+    for (;;) {
+      writeFileSync(probe.fsPath, '')
+      const timeout = new Promise<false>((resolve) => setTimeout(() => resolve(false), 200))
+      if (await Promise.race([seen.then(() => true), timeout])) break
+      if (Date.now() > end) throw new Error('檔案監看沒有啟動')
+    }
+  } finally {
+    watcher.dispose()
+    rmSync(probe.fsPath, { force: true })
+  }
+}
+
 export async function run(): Promise<void> {
   const report = (line: string) => appendFileSync(process.env.MMV3_TEST_RESULT!, `${line}\n`)
+  try {
+    await watcherReady()
+  } catch (error) {
+    report(`✖ ${error instanceof Error ? error.message : String(error)}`)
+    return
+  }
   let failed = 0
   for (const [name, test] of Object.entries(tests)) {
     const start = Date.now()
