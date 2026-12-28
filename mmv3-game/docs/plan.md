@@ -16,7 +16,7 @@
 
 不要求依照書的順序或書的證明。先證後面的定理、再用它證明前面的，或是先證自己的輔助定理，都是正常的玩法。單一 environment 保證不會循環論證：能引用的都已經證明了。
 
-### 和其他 repo 的關係
+### 和其他專案的關係
 
 ```text
 mmv3  ←  mmv3-view  ←  mmv3-vscode
@@ -412,7 +412,7 @@ readSave((path) => files.get(path))         // { ok: true, save }，或不能讀
 - 左邊每個檔案顯示已經加入幾個定理。附證明的也算，因為它們也要提交才能使用，但主線任務不會列出來。
 - **編輯器**要看得出每個定理是否已經加入，以及加入之後有沒有再修改，因為檔案的內容和 environment 可能不同。
 - **預覽**顯示的是「現在提交的話會怎樣」，見[預覽](#預覽)。
-- 遊戲的介面放在這個 repo 的 `web/`，和 CLI 使用同一份 `src/`。
+- 遊戲的介面放在這裡的 `web/`，和 CLI 使用同一份 `src/`。
 
 #### 封面
 
@@ -448,7 +448,7 @@ readSave((path) => files.get(path))         // { ok: true, save }，或不能讀
 
 #### 共用的元件：`mmv3-ui`
 
-新的 repo，放 mmv3-web 和這裡都要用的 React 元件，從 mmv3-web 搬過去，不是複製（已完成，見它的[開發文件](../../mmv3-ui/docs/development.md)）。不放在 `mmv3-view`，因為它不能依賴 DOM，而且 mmv3-vscode 也在用。
+新的專案，放 mmv3-web 和這裡都要用的 React 元件，從 mmv3-web 搬過去，不是複製（已完成，見它的[開發文件](../../mmv3-ui/docs/development.md)）。不放在 `mmv3-view`，因為它不能依賴 DOM，而且 mmv3-vscode 也在用。
 
 | 搬到 `mmv3-ui` | 留在 mmv3-web |
 |---|---|
@@ -461,7 +461,7 @@ readSave((path) => files.get(path))         // { ok: true, save }，或不能讀
 - 分界是 **mmv3-view 的 `Check`**：元件只負責顯示它，不管它是怎麼檢查出來的。
 - 元件不直接讀寫瀏覽器的設定，由使用它的程式傳入。
 - 和 `mmv3-view` 一樣直接使用原始碼，不用 build。`exports` 開放每個檔案，因為 Node 不能讀 `.tsx`，測試只能載入需要的 `.ts`。
-- 每個 repo 有自己的 `node_modules`，載入兩份 React 或 CodeMirror 就會出錯。`mmv3-ui` 的 `vite.ts` 處理這件事，兩邊的 `vite.config.ts` 共用。
+- 每個專案有自己的 `node_modules`，載入兩份 React 或 CodeMirror 就會出錯。`mmv3-ui` 的 `vite.ts` 處理這件事，兩邊的 `vite.config.ts` 共用。
 
 #### 預覽
 
@@ -532,9 +532,9 @@ readSave((path) => files.get(path))         // { ok: true, save }，或不能讀
 
 #### 步驟
 
-每一步是一個 commit，結束時改過的 repo 檢查都要通過。
+每一步是一個 commit，結束時改過的專案檢查都要通過。
 
-1. **`mmv3-ui`**（完成）：建立 repo，把元件搬過去，mmv3-web 改用它。mmv3-web 的畫面和行為不能改變，用截圖比較前後。28 個畫面都相同。
+1. **`mmv3-ui`**（完成）：建立專案，把元件搬過去，mmv3-web 改用它。mmv3-web 的畫面和行為不能改變，用截圖比較前後。28 個畫面都相同。
 2. **狀態和 `<details>`**（完成）：`mmv3-view` 和 `mmv3-ui` 可以指定符號，允許 `<details>`。
 3. **`preview.ts` 和 `save.ts`**（完成）：都不依賴 Node 或 DOM。把上面的隨機測試縮小後放進測試。
 4. **能玩的最小版本**（完成）：封面、匯入地圖、很多份存檔、主線任務、檔案列表、編輯、預覽、提交、自動儲存。匯出和匯入存檔也一起完成，因為匯入的地方本來就要分辨地圖和存檔。到這裡先停下來玩 `set-mmv3`。

@@ -7,7 +7,7 @@ import test from 'node:test'
 const root = new URL('../', import.meta.url)
 const read = (folder: string) => JSON.parse(readFileSync(new URL(`${folder}/package.json`, root), 'utf8'))
 
-test('連結的 repo 是需要的版本', () => {
+test('連結的專案是需要的版本', () => {
   const { dependencies, engines } = read('.')
   for (const [name, spec] of Object.entries<string>(dependencies)) {
     if (!spec.startsWith('file:')) continue

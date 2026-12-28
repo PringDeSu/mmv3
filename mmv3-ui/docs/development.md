@@ -1,6 +1,6 @@
 # 開發文件：mmv3-ui
 
-使用方式見 [README](../README.md)。所有 repo 的分工、版本和發布方式見 [mmv3 的開發文件](../../mmv3/docs/development.md)。
+使用方式見 [README](../README.md)。所有專案的分工、版本和發布方式見 [mmv3 的開發文件](../../mmv3/docs/development.md)。
 
 ## 內容
 
@@ -82,13 +82,13 @@
 
 ## 依賴
 
-- 直接匯出 `.ts` 和 `.tsx`，由使用的 repo 轉換和檢查型別，所以 `tsconfig.json` 用最嚴格的設定。
+- 直接匯出 `.ts` 和 `.tsx`，由使用的專案轉換和檢查型別，所以 `tsconfig.json` 用最嚴格的設定。
 - 沒有 `index.ts`，因為 Node 不能執行 `.tsx`：全部放在一起的話，連只需要 `path.ts` 的測試也不能執行。
 - `shareModules` 不能拿掉。mmv3、mmv3-view 和這裡都有自己的 `node_modules`，沒有它會載入很多份 React、Lezer 和 KaTeX。
 - Node 沒有它，所以 `test/language.test.ts` 自己讓核心使用同一份 Lezer。
 - `overrides` 讓 `@vscode/markdown-it-katex` 使用我們的 KaTeX。它自帶的 0.16 版有漏洞，可以繞過 `trust` 的限制。
 - KaTeX 的 `trust` 維持預設的 `false`，因為公式來自使用者的檔案。
-- `markdown-it` 要用 14 版，理由見 [mmv3-view](../../mmv3-view/README.md#在其他-repo-使用)。
+- `markdown-it` 要用 14 版，理由見 [mmv3-view](../../mmv3-view/README.md#在其他專案使用)。
 
 ## 開發
 

@@ -7,7 +7,7 @@
     "skipLibCheck": true,
     "noEmit": true,
 
-    /* 直接匯出 .ts，由使用的 repo 轉換：import 要寫副檔名，且只能用可擦除的語法 */
+    /* 直接匯出 .ts，由使用的專案轉換：import 要寫副檔名，且只能用可擦除的語法 */
     "allowImportingTsExtensions": true,
     "verbatimModuleSyntax": true,
     "erasableSyntaxOnly": true,

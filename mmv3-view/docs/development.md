@@ -1,6 +1,6 @@
 # 開發文件：mmv3-view
 
-使用方式見 [README](../README.md)。所有 repo 的分工、版本和發布方式見 [mmv3 的開發文件](../../mmv3/docs/development.md)。
+使用方式見 [README](../README.md)。所有專案的分工、版本和發布方式見 [mmv3 的開發文件](../../mmv3/docs/development.md)。
 
 ## 內容
 

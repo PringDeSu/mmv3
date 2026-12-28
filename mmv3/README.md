@@ -1,6 +1,6 @@
 # mmv3
 
-以純文字撰寫、由小型 kernel 驗證的形式化證明系統。這個 repo 是語言核心，包含 CLI 和本機的 server。
+以純文字撰寫、由小型 kernel 驗證的形式化證明系統。這裡是語言核心，包含 CLI 和本機的 server。
 
 ```text
 theorem a1i() { ph } = imp ps ph: by {
@@ -22,9 +22,9 @@ theorem a1i() { ph } = imp ps ph: by {
 | 怎麼用 `derive` 產生定理，以及設定檔 | [macro.md](docs/macro.md) |
 | 什麼樣的證明會被接受 | [kernel.md](docs/kernel.md) |
 | 在其他程式使用：API、JSON 格式、server | [api.md](docs/api.md) |
-| 修改這個 repo，以及所有 repo 的版本 | [development.md](docs/development.md) |
+| 修改這個專案，以及所有專案的版本 | [development.md](docs/development.md) |
 
-其他 repo 都使用這個核心：[mmv3-view](../mmv3-view) 顯示檢查結果，[mmv3-ui](../mmv3-ui) 是網頁的編輯器和預覽，[mmv3-vscode](../mmv3-vscode) 是正式寫定理用的 VS Code extension，[mmv3-web](../mmv3-web) 是可以馬上試用的網頁版，[mmv3-game](../mmv3-game) 是證明遊戲。
+其他專案都使用這個核心：[mmv3-view](../mmv3-view) 顯示檢查結果，[mmv3-ui](../mmv3-ui) 是網頁的編輯器和預覽，[mmv3-vscode](../mmv3-vscode) 是正式寫定理用的 VS Code extension，[mmv3-web](../mmv3-web) 是可以馬上試用的網頁版，[mmv3-game](../mmv3-game) 是證明遊戲。
 
 ## 安裝
 
@@ -32,7 +32,7 @@ theorem a1i() { ph } = imp ps ph: by {
 
 ```bash
 npm install
-npm run build        # 輸出 dist/，給其他 repo 使用。每次修改後都要重新執行
+npm run build        # 輸出 dist/，給其他專案使用。每次修改後都要重新執行
 ```
 
 ## CLI

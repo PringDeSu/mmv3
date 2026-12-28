@@ -62,7 +62,7 @@ const data = toJson(result);                                    // 可以傳給 
 - 引用和清單裡的區塊，`content` 的每一行各一段，不含前面的 `>` 或縮排。
 - `inlines` 的 `text` 是排版後的內容。相同的 `text` 結果一定相同，所以排版時不需要位置就能找到對應的結果。
 - 排版時請用 `codeBlocks` 和 `inlines` 確認內容真的有檢查，不要只看排版程式的判斷。兩者對少見的寫法可能有不同的解讀。
-- 用 `file:` 連結這個 repo 時，要避免打包進兩份 Lezer。在 Vite 設定 `resolve: { dedupe: ["@lezer/common", "@lezer/lr"] }`。
+- 用 `file:` 連結這個專案時，要避免打包進兩份 Lezer。在 Vite 設定 `resolve: { dedupe: ["@lezer/common", "@lezer/lr"] }`。
 
 ## JSON 格式
 

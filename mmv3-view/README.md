@@ -2,16 +2,16 @@
 
 顯示 [mmv3](../mmv3) 的檢查結果：把 `.mmv3.md` 裡的證明變成有公式的卡片，以及尋找檢查的起點、跳到定義。[mmv3-vscode](../mmv3-vscode) 和 [mmv3-web](../mmv3-web) 共用這些程式，所以兩邊看到的內容相同。
 
-輸入是檢查結果，輸出是 HTML 字串或位置。不依賴 Node、DOM、VS Code 或 React，怎麼放到畫面上由使用的 repo 決定。
+輸入是檢查結果，輸出是 HTML 字串或位置。不依賴 Node、DOM、VS Code 或 React，怎麼放到畫面上由使用的專案決定。
 
 程式的內容、規則和怎麼修改見[開發文件](docs/development.md)。
 
-## 在其他 repo 使用
+## 在其他專案使用
 
 ```bash
 (cd ../mmv3 && npm install && npm run build)   # 核心要先 build，之後每次修改核心也要重新 build
 (cd ../mmv3-view && npm install)               # 這裡不用 build，修改後直接生效
-npm install ../mmv3 ../mmv3-view               # 在使用它的 repo，只需要一次
+npm install ../mmv3 ../mmv3-view               # 在使用它的專案，只需要一次
 ```
 
 需要的版本另外寫在 `engines`，見[版本和依賴](../mmv3/docs/development.md#版本和依賴)。
@@ -29,7 +29,7 @@ const md = useMmv3(new MarkdownIt({ html: true }), (env) => (env as { page?: Pag
 const html = md.render(check.sources.get(path)!, { page: toPage(check, path) })
 ```
 
-- `markdown-it` 由使用的 repo 自己安裝，**要用 14 版**，和 VS Code 內建的相同。15 版自帶的型別和這裡不相容。
+- `markdown-it` 由使用的專案自己安裝，**要用 14 版**，和 VS Code 內建的相同。15 版自帶的型別和這裡不相容。
 - **`html` 要設成 `true`**，否則 HTML 註解裡的區塊會顯示出來，和核心的判斷不同。內容來自別人的檔案時，`html_block` 和 `html_inline` 要另外處理，不能直接放進網頁。
 - `toPage` 的第三個參數是語言，`'zh'` 或 `'en'`，預設是中文。
 - 樣式是 `mmv3-view/preview.css`，已經包含 KaTeX 的 CSS。顏色來自 `--vscode-*` 變數，不在 VS Code 裡時要自己定義。深色模式時，外層要有 `vscode-dark` 這個 class。

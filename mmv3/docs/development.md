@@ -1,8 +1,8 @@
 # 開發文件：mmv3
 
-語言的規則見 [README 的文件列表](../README.md#文件)，這裡說明程式怎麼組成、修改時要注意什麼，以及所有 repo 的版本和依賴。
+語言的規則見 [README 的文件列表](../README.md#文件)，這裡說明程式怎麼組成、修改時要注意什麼，以及所有專案的版本和依賴。
 
-## 所有 repo
+## 所有專案
 
 ```text
 mmv3  ←  mmv3-view  ←  mmv3-vscode
@@ -19,9 +19,9 @@ mmv3  ←  mmv3-view  ←  mmv3-vscode
 | `mmv3-web` | 網頁版，用來試用和暫時寫一些東西 | [development.md](../../mmv3-web/docs/development.md) |
 | `mmv3-game` | 把一本書當作地圖的證明遊戲，有網頁、下載版（Electron）和命令列 | [plan.md](../../mmv3-game/docs/plan.md) |
 
-- 所有 repo 要放在同一個資料夾，因為它們用相對路徑互相連結。
+- 所有專案放在同一個 repo，用相對路徑互相連結。Commit 的標題以專案的名稱開頭，例如 `mmv3-view: Export relativePath`。
 - 只有正式寫定理時才需要的功能，例如第三方 macro 和展開 `derive`，放在 `mmv3-vscode`，不放在 `mmv3-web`。
-- 每個 repo 只做自己的事。下游需要不同的行為時，到上游修改，不要在下游繞過或重寫。
+- 每個專案只做自己的事。下游需要不同的行為時，到上游修改，不要在下游繞過或重寫。
 
 ## 檢查的流程
 
@@ -69,18 +69,18 @@ npm run check        # 型別檢查 + 測試 + build
 npm run grammar      # 修改 mmv3.grammar 之後，重新產生 parser.gen.ts
 ```
 
-在這個 repo 裡不需要 build，但其他 repo 使用的是 `dist/`。修改後沒有 build，其他 repo 看到的還是舊的行為。
+在這裡不需要 build，但其他專案使用的是 `dist/`。修改後沒有 build，其他專案看到的還是舊的行為。
 
 ### 新增一種宣告或語法
 
-這個 repo：
+這裡：
 
 1. `mmv3.grammar`，再執行 `npm run grammar`。
 2. `parse.ts` 的 `Decl`、`elaborate.ts` 的 `#declare`。
 3. 結果有新的內容時：`Declaration`、`json.ts`、`index.ts`。
 4. 測試和語言的文件。新的錯誤代號要寫進文件。
 
-其他 repo 也要跟著改，否則不會上色或顯示：
+其他專案也要跟著改，否則不會上色或顯示：
 
 | Repo | 檔案 |
 |---|---|
@@ -93,7 +93,7 @@ npm run grammar      # 修改 mmv3.grammar 之後，重新產生 parser.gen.ts
 
 `test/` 依 `src/` 的模組分類。`test/fixtures/` 是完整的範例，`valid/` 都要通過，`invalid/` 都不能通過。
 
-其他 repo 也會用到這些範例：mmv3-vscode 的測試和試用使用 `valid/`，mmv3-web 第一次開啟時的內容複製自 `valid/macro-book/`，修改後要自己同步，它的測試會檢查兩邊相同。mmv3-game 的測試用 `valid/` 當作地圖。
+其他專案也會用到這些範例：mmv3-vscode 的測試和試用使用 `valid/`，mmv3-web 第一次開啟時的內容複製自 `valid/macro-book/`，修改後要自己同步，它的測試會檢查兩邊相同。mmv3-game 的測試用 `valid/` 當作地圖。
 
 ### 效能
 
@@ -101,7 +101,7 @@ npm run grammar      # 修改 mmv3.grammar 之後，重新產生 parser.gen.ts
 
 ## 版本和依賴
 
-每個 repo 有自己的版本，寫在 `package.json`，從 1.0.0 開始。只有修改過的 repo 需要增加版本，所以版本不一定相同。
+每個專案有自己的版本，寫在 `package.json`，從 1.0.0 開始。只有修改過的專案需要增加版本，所以版本不一定相同。
 
 | 增加 | 什麼時候 |
 |---|---|
@@ -126,7 +126,7 @@ npm run grammar      # 修改 mmv3.grammar 之後，重新產生 parser.gen.ts
 ```
 
 - `dependencies` 決定從哪裡安裝。`file:` 會連結到旁邊的資料夾，所以修改後不用重新安裝。
-- `engines` 是需要的版本。npm 不檢查 `file:` 的版本，所以由每個 repo 的 `test/dependencies.test.ts` 檢查，`npm test` 時會執行。
+- `engines` 是需要的版本。npm 不檢查 `file:` 的版本，所以由每個專案的 `test/dependencies.test.ts` 檢查，`npm test` 時會執行。
 - 不要把 `dependencies` 改成 `"^1.0.0"`：這些套件沒有發布，npm 會去公開的 registry 找同名的套件。
 - 也不要用 `peerDependencies`：之後執行 `npm install ../mmv3-view` 時，npm 會把 `mmv3` 的 `file:` 改掉。
 
@@ -146,13 +146,13 @@ npm run grammar      # 修改 mmv3.grammar 之後，重新產生 parser.gen.ts
 
 ### 發布新版本
 
-依 `mmv3`、`mmv3-view`、`mmv3-ui`、`mmv3-vscode`、`mmv3-web` 和 `mmv3-game` 的順序，對每個修改過的 repo：
+依 `mmv3`、`mmv3-view`、`mmv3-ui`、`mmv3-vscode`、`mmv3-web` 和 `mmv3-game` 的順序，對每個修改過的專案：
 
 1. 用到上游新增的東西時，提高 `engines` 裡的版本，例如 `"mmv3": "^1.1.0"`。
 2. `npm version 1.1.0 --no-git-tag-version`，再執行 `npm install` 更新 `package-lock.json`。
 3. 執行所有檢查。`mmv3-web` 是 `npm test && npm run build && npm run lint`，其他的是 `npm run check`。
-4. Commit，合併到 `main`，加上 tag `v1.1.0`。
+4. Commit，合併到 `main`，加上 tag。名稱以專案開頭，例如 `mmv3-view-v1.1.0`。
 
 `mmv3-game` 的 `desktop/` 有自己的 `package.json`，第 2 步也要在那裡做一次，版本要相同，測試會檢查。最後在 `desktop/` 執行 `npm run dist`，做出目前系統的安裝檔。
 
-`package-lock.json` 會記下當時旁邊的 repo 是哪個版本。要回到某個版本的 mmv3-vscode 時，切換到它的 tag，再依 lock 裡 `../mmv3` 和 `../mmv3-view` 的 `version` 切換另外兩個。
+要回到某個版本時，切換到它的 tag，其他專案也會是當時的內容。

@@ -2,11 +2,11 @@
 
 顯示 [mmv3](../mmv3) 的 React 元件：編輯器、預覽、宣告的列表和設定。[mmv3-web](../mmv3-web) 和 [mmv3-game](../mmv3-game) 的介面都使用它。
 
-輸入是 [mmv3-view](../mmv3-view) 的檢查結果 `Check`，怎麼檢查、檔案存在哪裡由使用的 repo 決定。
+輸入是 [mmv3-view](../mmv3-view) 的檢查結果 `Check`，怎麼檢查、檔案存在哪裡由使用的專案決定。
 
 程式的內容、規則和怎麼修改見[開發文件](docs/development.md)。
 
-## 在其他 repo 使用
+## 在其他專案使用
 
 ```bash
 (cd ../mmv3 && npm install && npm run build)   # 核心要先 build，之後每次修改核心也要重新 build

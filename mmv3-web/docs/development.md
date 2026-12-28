@@ -1,6 +1,6 @@
 # 開發文件：mmv3-web
 
-使用方式見 [README](../README.md)。所有 repo 的分工、版本和發布方式見 [mmv3 的開發文件](../../mmv3/docs/development.md)。
+使用方式見 [README](../README.md)。所有專案的分工、版本和發布方式見 [mmv3 的開發文件](../../mmv3/docs/development.md)。
 
 這裡只有整理檔案的部分：
 
@@ -8,7 +8,7 @@
 - 卡片、檢查的起點、跳到定義都在 [mmv3-view](../../mmv3-view/docs/development.md)，和 mmv3-vscode 共用。
 - 編輯器、預覽、列表和設定都在 [mmv3-ui](../../mmv3-ui/docs/development.md)，和 mmv3-game 共用。
 
-需要修改它們時在那裡修改，使用它們的 repo 會一起改變。
+需要修改它們時在那裡修改，使用它們的專案會一起改變。
 
 ## 畫面
 

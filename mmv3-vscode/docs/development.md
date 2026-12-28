@@ -1,8 +1,8 @@
 # 開發文件：mmv3-vscode
 
-使用方式見 [README](../README.md)。所有 repo 的分工、版本和發布方式見 [mmv3 的開發文件](../../mmv3/docs/development.md)。
+使用方式見 [README](../README.md)。所有專案的分工、版本和發布方式見 [mmv3 的開發文件](../../mmv3/docs/development.md)。
 
-這個 repo 只負責和 VS Code 連接：
+這裡只負責和 VS Code 連接：
 
 - 語言的行為都在 [mmv3](../../mmv3)。
 - 尋找起點、卡片、公式、連結、跳到定義都在 [mmv3-view](../../mmv3-view/docs/development.md)，和 mmv3-web 共用。
