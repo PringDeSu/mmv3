@@ -24,6 +24,7 @@
     "files": [
       "main.ts",
       "saves.ts",
+      "editor.ts",
       "preload.cjs",
       "icon.png",
       {

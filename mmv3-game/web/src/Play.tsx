@@ -199,7 +199,8 @@ export default function Play({ store, tools, dark, vim, say }: PageProps & { sto
     // 還沒改過的只在畫面上
     if (!work.has(open)) store.edit(open, content)
     await store.settled()
-    await desktop!.show(game.id, placeOf(open))
+    const lines = content.slice(0, cursor.current).split('\n')
+    await desktop!.show(game.id, placeOf(open), [lines.length, lines.at(-1)!.length + 1])
   }
 
   const undo = () => {

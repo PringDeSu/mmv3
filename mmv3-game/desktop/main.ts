@@ -4,6 +4,7 @@ import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { app, BrowserWindow, ipcMain, Menu, net, protocol, session, shell, type IpcMainInvokeEvent } from 'electron'
 import type { Desktop } from './api.ts'
+import { findEditor, openInEditor } from './editor.ts'
 import { Saves } from './saves.ts'
 
 // 下載版的視窗，見 docs/plan.md 的「下載版」
@@ -116,8 +117,13 @@ function connect(saves: Saves, window: BrowserWindow): void {
     remove: (id: string) => saves.remove(id),
     watch: (id: string) => saves.watch(id, (change) => window.webContents.send('changed', id, change)),
     unwatch: (id: string) => saves.unwatch(id),
-    async show(id: string, path?: string) {
+    async show(id: string, path?: string, position: readonly [number, number] = [1, 1]) {
       const place = saves.locate(id, path)
+      if (path !== undefined) {
+        // 每次都重新尋找，因為可能剛裝好
+        const editor = findEditor()
+        if (editor !== undefined && position.every(Number.isInteger) && await openInEditor(editor, saves.locate(id), place, position)) return
+      }
       const problem = await shell.openPath(place)
       // 沒有程式能打開時，至少讓玩家看到它在哪裡
       if (problem !== '') shell.showItemInFolder(place)

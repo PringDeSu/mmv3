@@ -36,7 +36,7 @@ export const en = {
   // 只有下載版
   openFolder: 'Open the folder',
   removeToTrash: 'Its folder, with your proofs, will be moved to the trash.',
-  openOutside: 'Open in the default editor. What you save there is submitted here',
+  openOutside: 'Open in VS Code, or the default program without it. What you save there is submitted here',
   notSubmitted: (names: string) => `Not submitted, because these would no longer hold: ${names}`,
 
   // 更新地圖
@@ -177,7 +177,7 @@ export const zh: Text = {
 
   openFolder: '打開資料夾',
   removeToTrash: '它的資料夾會移到資源回收筒，裡面有你的證明。',
-  openOutside: '用系統預設的編輯器打開，在那裡存檔後會自動提交',
+  openOutside: '用 VS Code 打開，沒有安裝時用系統預設的程式。在那裡存檔後會自動提交',
   notSubmitted: (names) => `沒有自動提交，因為會讓這些不再成立：${names}`,
 
   update: '更新地圖',

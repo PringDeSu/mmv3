@@ -32,8 +32,8 @@ export interface Desktop {
   rename(id: string, name: string): Promise<void>
   /** 移到資源回收筒。 */
   remove(id: string): Promise<void>
-  /** 用系統預設的程式打開存檔裡的檔案，沒有 path 時是資料夾。 */
-  show(id: string, path?: string): Promise<void>
+  /** 用 VS Code 打開存檔裡的檔案，沒有安裝時用系統預設的程式。position 是行和欄，從 1 開始。沒有 path 時是打開資料夾。 */
+  show(id: string, path?: string, position?: [line: number, column: number]): Promise<void>
   /** 監看打開中的存檔，同時只能有一份。回傳停止的函式。 */
   watch(id: string, listener: (change: OutsideChange) => void): () => void
 }
