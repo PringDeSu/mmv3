@@ -1,6 +1,6 @@
 # 開發文件：mmv3-vscode
 
-使用方式見 [README](../README.md)。四個 repo 的分工、版本和發布方式見 [mmv3 的開發文件](../../mmv3/docs/development.md)。
+使用方式見 [README](../README.md)。所有 repo 的分工、版本和發布方式見 [mmv3 的開發文件](../../mmv3/docs/development.md)。
 
 這個 repo 只負責和 VS Code 連接：
 
