@@ -28,7 +28,7 @@ interface Location {
 export default function App() {
   const { files, start: savedStart, saved } = useProject()
   const start = startOf(files, savedStart)
-  const [open, setOpen] = useSetting('open', 'ch1/inference.mmv3.md')
+  const [open, setOpen] = useSetting('open', 'entry.mmv3.md')
   const [target, setTarget] = useState<Omit<Location, 'path'>>({})
   const [visited, setVisited] = useState<Location[]>([])      // 每次跳走之前的位置，最近的在最後
   const cursor = useRef(0)

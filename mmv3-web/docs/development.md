@@ -36,7 +36,7 @@
 | `check.ts` | `useCheck`：停止輸入 0.3 秒後檢查 |
 | `FileTree.tsx` | 檔案列表 |
 | `i18n.ts` | 這裡的文字，英文和中文。共用的元件的文字在 mmv3-ui 的 `text.ts` |
-| `example/` | 第一次開啟時的檔案，內容複製自核心的 `test/fixtures/valid/macro-book/`，測試會檢查兩邊相同 |
+| `example/` | 第一次開啟時的檔案，是教學。和 mmv3-game 內建的 `tutorial` 相同，那裡的測試會檢查 |
 
 ## 檔案
 

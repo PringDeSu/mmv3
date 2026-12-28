@@ -37,6 +37,18 @@ test('內建的地圖和核心的相同', () => {
   assert.deepEqual(MAP, readFolder(new URL('../../../mmv3/test/fixtures/valid/macro-book/', import.meta.url)))
 })
 
+test('內建的教學和 mmv3-web 的範例相同', () => {
+  assert.deepEqual(readFolder(new URL('../src/maps/tutorial/', import.meta.url)), readFolder(new URL('../../../mmv3-web/src/example/', import.meta.url)))
+})
+
+test('內建的地圖都可以玩', () => {
+  const maps = new URL('../src/maps/', import.meta.url)
+  for (const name of readdirSync(maps)) {
+    const files = readFolder(new URL(`${name}/`, maps))
+    assert.doesNotThrow(() => startGame({ name, path: name, entry: 'book.settings.json', files }), name)
+  }
+})
+
 test('找到書，名稱是它的資料夾', () => {
   const settings = 'book.settings.json'
   assert.deepEqual(books(MAP), [{ name: 'zip', path: settings, entry: settings }])

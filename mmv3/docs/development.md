@@ -93,7 +93,9 @@ npm run grammar      # 修改 mmv3.grammar 之後，重新產生 parser.gen.ts
 
 `test/` 依 `src/` 的模組分類。`test/fixtures/` 是完整的範例，`valid/` 都要通過，`invalid/` 都不能通過。
 
-其他專案也會用到這些範例：mmv3-vscode 的測試和試用使用 `valid/`，mmv3-web 第一次開啟時的內容複製自 `valid/macro-book/`，修改後要自己同步，它的測試會檢查兩邊相同。mmv3-game 的測試用 `valid/` 當作地圖。
+其他專案也會用到這些範例：mmv3-vscode 的測試和試用使用 `valid/`，mmv3-game 的測試用它們當作地圖，內建的 `macro-book` 也複製自 `valid/macro-book/`，修改後要自己同步。
+
+教學在 mmv3-web（`src/example/`）和 mmv3-game（`web/src/maps/tutorial/`）各有一份，修改時兩邊都要改。mmv3-game 的測試會檢查這些複本都相同。
 
 ### 效能
 

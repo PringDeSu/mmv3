@@ -1,0 +1,7 @@
+{
+  "entry": "./set.mmv3.md",
+  "macros": {
+    "inference": { "imp": "imp", "mp": "ax-mp" },
+    "deduction": { "imp": "imp", "syl": "syl", "variables": [ "ph", "ps", "ch", "th", "ta" ] }
+  }
+}

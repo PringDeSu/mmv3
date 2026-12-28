@@ -1,7 +1,7 @@
 import type { Message } from 'mmv3-ui/MessageBox.tsx'
 import TeX from 'mmv3-ui/TeX.tsx'
 import { useCallback, useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react'
-import { BUILT_IN, BUILT_IN_GOALS, FORMULAS } from './builtin.ts'
+import { BUILT_IN, FORMULAS } from './builtin.ts'
 import { desktop } from './desktop.ts'
 import { UserError } from './errors.ts'
 import { addGame, countGoals } from './game.ts'
@@ -185,11 +185,13 @@ export default function Cover({ tools, say }: Props) {
                 <h2 className="h6 me-auto">{updating ? text.updateOf(updating.name) : text.newGame}</h2>
                 {updating && <button className="btn btn-sm btn-link p-0" onClick={() => setUpdating(undefined)}>{text.cancelUpdate}</button>}
               </div>
-              <div className="game-row">
-                <span className="game-name">{BUILT_IN.name}</span>
-                <span className="small text-body-secondary mx-3">{text.goals(BUILT_IN_GOALS)}</span>
-                <button className="btn btn-sm btn-primary" disabled={isReading} onClick={() => void run(() => use(BUILT_IN))}>{begin}</button>
-              </div>
+              {BUILT_IN.map(({ book, goals }) => (
+                <div key={book.name} className="game-row">
+                  <span className="game-name">{book.name}</span>
+                  <span className="small text-body-secondary mx-3">{text.goals(goals)}</span>
+                  <button className="btn btn-sm btn-primary" disabled={isReading} onClick={() => void run(() => use(book))}>{begin}</button>
+                </div>
+              ))}
               <div className={`drop-area ${isOver ? 'over' : ''}`} aria-busy={isReading}>
                 <p className="mb-2">{isReading ? text.reading : updating ? text.dropMap : text.dropHere}</p>
                 <button className="btn btn-sm btn-outline-secondary me-2" disabled={isReading} onClick={() => folderInput.current?.click()}>{text.chooseFolder}</button>

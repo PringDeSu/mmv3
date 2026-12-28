@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { after, beforeEach, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { checkBook } from 'mmv3'
 import { createServer } from 'vite'
 import type * as Store from '../src/store.ts'
 
@@ -29,7 +30,6 @@ async function open(): Promise<typeof Store> {
 
 const stored = () => Object.fromEntries(Object.entries(storage))
 const exampleFolder = new URL('../src/example/', import.meta.url)
-const coreFolder = new URL('../../mmv3/test/fixtures/valid/macro-book/', import.meta.url)
 
 function readFolder(folder: URL): Record<string, string> {
   const paths = readdirSync(folder, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile())
@@ -38,8 +38,9 @@ function readFolder(folder: URL): Record<string, string> {
   return Object.fromEntries(paths.map((path) => [path.slice(root.length), readFileSync(path, 'utf8')]))
 }
 
-test('範例和核心的 macro-book 相同', () => {
-  assert.deepEqual(readFolder(exampleFolder), readFolder(coreFolder))
+test('範例沒有錯誤', () => {
+  const files = readFolder(exampleFolder)
+  assert.deepEqual(checkBook('book.settings.json', (path) => files[path]).diagnostics, [])
 })
 
 test('第一次開啟時放入範例，之後不會再放一次', async () => {
@@ -48,12 +49,12 @@ test('第一次開啟時放入範例，之後不會再放一次', async () => {
   assert.deepEqual(stored(), Object.fromEntries([...example, ['mmv3:start', '']]))
 
   const { updateProject } = await open()
-  updateProject(({ files }) => ({ files: new Map([...files].filter(([path]) => path !== 'preface.mmv3.md')).set('book.mmv3.md', '# 我的書\n') }))
+  updateProject(({ files }) => ({ files: new Map([...files].filter(([path]) => path !== 'src/04-next.mmv3.md')).set('entry.mmv3.md', '# 我的書\n') }))
   const edited = stored()
   await open()
   assert.deepEqual(stored(), edited)
-  assert.equal(storage.getItem('mmv3:file:book.mmv3.md'), '# 我的書\n')
-  assert.equal(storage.getItem('mmv3:file:preface.mmv3.md'), null)
+  assert.equal(storage.getItem('mmv3:file:entry.mmv3.md'), '# 我的書\n')
+  assert.equal(storage.getItem('mmv3:file:src/04-next.mmv3.md'), null)
 })
 
 test('以前的起點可以清除，而且不會因此放入範例', async () => {
