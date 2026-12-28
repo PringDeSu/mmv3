@@ -247,9 +247,10 @@ const tests: Record<string, () => Promise<void>> = {
 /**
  * 檔案監看在背景啟動，在慢的機器上（例如 GitHub Actions）啟動後幾秒內的修改會被漏掉。
  * 重複寫入一個檔案，直到收到通知。和 extension 監看相同的檔案，所以用的是同一個監看。
+ * 檔案要放在子資料夾：VS Code 另外單獨監看最上層，它比監看整個 workspace 的早啟動，只收到它的通知還不夠。
  */
 async function watcherReady(): Promise<void> {
-  const probe = uri('probe.mmv3')
+  const probe = uri('ch2/probe.mmv3')
   const watcher = vscode.workspace.createFileSystemWatcher('**/{*.mmv3,*.mmv3.md,book.settings.json}')
   try {
     const seen = new Promise<void>((resolve) => {
