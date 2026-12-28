@@ -174,4 +174,6 @@ npm run grammar      # 修改 mmv3.grammar 之後，重新產生 parser.gen.ts
 - 兩個網頁的 `base` 是 `./`，所以網站可以放在任何路徑。
 - 兩個網頁在同一個網域，會共用瀏覽器的儲存空間，所以名稱不能重複：mmv3-web 的以 `mmv3:` 開頭，mmv3-game 的以 `mmv3-game:` 開頭。
 - 玩家的存檔跟著網域。改變路徑沒有影響，換網域就看不到原本的存檔。
-- 第一次使用前，要在 repo 的 Settings → Pages 把 Source 設成 GitHub Actions。Repo 不公開時不會更新網站，因為免費帳號不能使用 GitHub Pages。
+- 網站放在另一個公開的 repo [PringDeSu.github.io](https://github.com/PringDeSu/PringDeSu.github.io) 的 `mmv3/`，網址是 <https://pringdesu.github.io/mmv3/>。這個 repo 不公開，免費帳號不能使用它的 GitHub Pages。只有打包好的網頁會公開。
+- `check.yml` 用 deploy key 寫入那個 repo：公鑰在那裡的 Settings → Deploy keys，要允許寫入；私鑰是這裡的 Actions secret `SITE_DEPLOY_KEY`。
+- 那個 repo 的 `mmv3/` 每次都會整個換掉，不要直接修改。其他的檔案不會改變。

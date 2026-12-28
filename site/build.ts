@@ -14,8 +14,8 @@ for (const [name, project, output] of [['game', 'mmv3-game', 'web/dist'], ['web'
   cpSync(join(root, project, output), join(out, name), { recursive: true })
 }
 
-// 首頁。在 GitHub Actions 裡才知道 repo 的網址
-const repository = process.env.GITHUB_REPOSITORY
+// 首頁。REPOSITORY 是公開的 repo，例如 someone/mmv3，沒有時不放連結
+const repository = process.env.REPOSITORY
 const footer = repository ? `<footer><a href="https://github.com/${repository}">GitHub</a></footer>` : ''
 writeFileSync(join(out, 'index.html'), readFileSync(join(import.meta.dirname, 'index.html'), 'utf8').replace('<!-- footer -->', footer))
 cpSync(join(root, 'mmv3-game/web/public/favicon.svg'), join(out, 'favicon.svg'))

@@ -1,4 +1,4 @@
-# 檢查所有專案。main 通過之後，把網頁放到 GitHub Pages
+# 檢查所有專案。main 通過之後，把網站放到 PringDeSu/PringDeSu.github.io
 name: Check
 
 on:
@@ -55,24 +55,43 @@ jobs:
         working-directory: mmv3-vscode
       - name: Build the site
         run: node site/build.ts
-      # 免費帳號只有公開的 repo 可以使用 GitHub Pages
-      - uses: actions/upload-pages-artifact@v5
-        if: github.ref == 'refs/heads/main' && !github.event.repository.private
+        env:
+          # 首頁的連結。Repo 不公開時別人打不開，所以不放
+          REPOSITORY: ${{ !github.event.repository.private && github.repository || '' }}
+      - uses: actions/upload-artifact@v7
+        if: github.ref == 'refs/heads/main'
         with:
+          name: site
           path: site/dist
+          if-no-files-found: error
+          retention-days: 1
 
+  # 這個 repo 不公開，免費帳號不能使用它的 GitHub Pages，所以放到另一個公開的 repo。只改變那裡的 mmv3/
   deploy:
     needs: check
-    if: github.ref == 'refs/heads/main' && !github.event.repository.private
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
-    concurrency: pages
+    concurrency: site
     steps:
-      - id: deploy
-        uses: actions/deploy-pages@v5
+      - uses: actions/checkout@v7
+        with:
+          repository: PringDeSu/PringDeSu.github.io
+          ssh-key: ${{ secrets.SITE_DEPLOY_KEY }}
+      - name: Remove the old site
+        run: rm -rf mmv3
+      - uses: actions/download-artifact@v8
+        with:
+          name: site
+          path: mmv3
+      - name: Publish
+        run: |
+          git add -A mmv3
+          if git diff --cached --quiet; then
+            echo 'The site has not changed'
+            exit
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -q -m 'Update mmv3'
+          git push
