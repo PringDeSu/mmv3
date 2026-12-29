@@ -22,7 +22,7 @@
 (cd ../mmv3-view && npm install)               # 不用 build
 npm install
 npm run package
-code --install-extension mmv3-vscode-1.1.0.vsix
+code --install-extension mmv3-vscode-1.2.0.vsix
 ```
 
 ## 展開 derive

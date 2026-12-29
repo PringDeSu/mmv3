@@ -4,7 +4,7 @@
   "description": "在 VS Code 裡寫 mmv3 證明",
   "private": true,
   "license": "MIT",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "publisher": "mmv3",
   "type": "module",
   "engines": {
