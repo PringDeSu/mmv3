@@ -46,6 +46,8 @@ function one(source: string, path = "a.mmv3"): string {
 
 test("寫法和手寫的相同：只寫沒辦法推得的 substitution", () => {
   assert.equal(one("derive t = inference ax-1;"), "theorem t() { ph } = imp ps ph: by {\n  0: ax-1[..];\n  qed: ax-mp !0 @0;\n}");
+  assert.equal(one("derive t = inference a2i;"),
+    "theorem t() { imp ph (imp ps ch), imp ph ps } = imp ph ch: by {\n  0: a2i !0;\n  qed: ax-mp !1 @0;\n}");
   assert.equal(one("derive con4d = deduction con4;"),
     "theorem con4d() { imp ph (imp (neg ps) (neg ch)) } = imp ph (imp ch ps): by {\n  0: con4[ph: ps, ps: ch];\n  qed: syl !0 @0;\n}");
   assert.equal(one("derive t = deduction ax-5;"),

@@ -8,7 +8,7 @@ interface InferenceSettings {
   mp: string;                 // { A, A → B } = B
 }
 
-/** ⊢ A → B 變成 A ⊢ B。 */
+/** Γ ⊢ A → B 變成 Γ, A ⊢ B。Γ 是來源的 hypotheses，可以沒有。 */
 export const inference: Macro<InferenceSettings> = {
   name: "inference",
 
@@ -18,13 +18,14 @@ export const inference: Macro<InferenceSettings> = {
   },
 
   derive(sources, { imp, mp }, context) {
-    const { source, left, right } = implication(sources, imp, context);
+    const source = single(sources, context);
+    const { left, right } = implication(source, imp, context);
     return {
-      hyps: [left],
+      hyps: [...source.hyps, left],
       concl: right,
       proof: [
-        { name: "0", cite: source.name, args: [] },
-        { name: "qed", cite: mp, args: ["!0", "@0"] },
+        { name: "0", cite: source.name, args: source.hyps.map((_, index) => `!${index}`) },
+        { name: "qed", cite: mp, args: [`!${source.hyps.length}`, "@0"] },
       ],
     };
   },
@@ -52,7 +53,9 @@ export const deduction: Macro<DeductionSettings> = {
   },
 
   derive(sources, { imp, syl, variables }, context) {
-    const { source, left, right } = implication(sources, imp, context);
+    const source = single(sources, context);
+    if (source.hyps.length !== 0) context.fail(`"${source.name}" must not have hypotheses`);
+    const { left, right } = implication(source, imp, context);
     const last = variables.at(-1)!;
     if (source.vars.some(({ name }) => name === last)) {
       context.fail(`"${source.name}" uses "${last}", the last of "variables" in the settings; add another variable after it`);
@@ -71,14 +74,18 @@ export const deduction: Macro<DeductionSettings> = {
   },
 };
 
-/** 唯一的來源，必須是沒有 hypothesis 的 left → right。 */
-function implication(sources: readonly SourceTheorem[], imp: string, context: MacroContext) {
+/** 唯一的來源。 */
+function single(sources: readonly SourceTheorem[], context: MacroContext): SourceTheorem {
   const [source] = sources;
   if (!source || sources.length !== 1) return context.fail(`expected 1 source, but ${sources.length} given`);
-  if (source.hyps.length !== 0) context.fail(`"${source.name}" must not have hypotheses`);
+  return source;
+}
+
+/** 來源的結論，最外層必須是 left → right。 */
+function implication(source: SourceTheorem, imp: string, context: MacroContext) {
   const { sym, children: [left, right] } = source.concl;
   if (sym.name !== imp || !left || !right) return context.fail(`"${source.name}" must be an implication: expected "${imp} … …", but found "${sym.name}"`);
-  return { source, left, right };
+  return { left, right };
 }
 
 /** 讀取值都是名稱的欄位。有錯時回傳原因，others 只用來說明有哪些欄位。 */

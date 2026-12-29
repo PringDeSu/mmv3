@@ -133,7 +133,7 @@ test('沒通過的 derive 仍然有名稱和 id，錯誤只出現一次', () => 
     return text(html).split('\n')
   }
   assert.deepEqual(failed('derive t = nope ax-1;').slice(1), ['第 10 行：macro "nope" is not enabled; add it to "macros" in book.settings.json'])
-  assert.deepEqual(failed('derive t = inference ax-mp;').slice(1), ['第 10 行：inference: "ax-mp" must not have hypotheses'])
+  assert.deepEqual(failed('derive t = inference ax-mp;').slice(1), ['第 10 行：inference: "ax-mp" must be an implication: expected "imp … …", but found "ps"'])
   assert.deepEqual(failed('derive t = inference').at(0), 'theorem t ✗')
   assert.deepEqual(failed('derive t = inference x;'), ['theorem t ✗', '第 10 行：unknown statement "x"'])
   // 來源沒有敘述時，由它產生的也沒有

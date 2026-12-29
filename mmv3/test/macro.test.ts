@@ -101,6 +101,25 @@ test("inference 和 deduction 產生的敘述", () => {
   ]);
 });
 
+test("inference 保留來源的 hypotheses，把前項加在最後", () => {
+  const { statements, errors } = derive(`
+    axiom two(x ph) { ph, all x ps } = imp ch (imp th ph);
+    derive twoi = inference two;
+    derive twoii = inference twoi;
+    derive a2ii = inference a2i;
+    axiom same() { ph } = imp ph ps;
+    derive samei = inference same;`);
+  assert.deepEqual(errors, []);
+  assert.deepEqual(statements, [
+    ["two", true, "x ph", ["ph", "all x ps"], "imp ch (imp th ph)"],
+    ["twoi", true, "x ph", ["ph", "all x ps", "ch"], "imp th ph"],
+    ["twoii", true, "x ph", ["ph", "all x ps", "ch", "th"], "ph"],
+    ["a2ii", true, "", ["imp ph (imp ps ch)", "imp ph ps"], "imp ph ch"],
+    ["same", true, "", ["ph"], "imp ph ps"],
+    ["samei", true, "", ["ph", "ph"], "ps"],
+  ]);
+});
+
 test("產生的定理和手寫的一樣可以引用，distinct variables 也有效", () => {
   const { errors } = derive(`derive ax5i = inference ax-5;
     theorem good(x ps) { ps } = all x ps: by { qed: ax5i[..] !0; }
@@ -125,7 +144,9 @@ test("宣告的內容和手寫的定理相同，另外註明由什麼產生", ()
 
 test("來源不能使用時，標在來源", () => {
   const cases: [source: string, marked: string, message: RegExp][] = [
-    ["derive t = inference ax-mp;", "ax-mp", /^inference: "ax-mp" must not have hypotheses$/],
+    ["derive t = inference ax-mp;", "ax-mp", /^inference: "ax-mp" must be an implication.*found "ps"/],
+    ["derive t = deduction ax-mp;", "ax-mp", /^deduction: "ax-mp" must not have hypotheses$/],
+    ["derive t = deduction a2i;", "a2i", /^deduction: "a2i" must not have hypotheses$/],
     ["axiom a() {} = ph; derive t = inference a;", "a", /must be an implication.*found "ph"/],
     ["axiom a() {} = neg (imp ph ps); derive t = deduction a;", "a", /found "neg"/],
     ["derive t = inference;", "inference", /expected 1 source, but 0 given/],

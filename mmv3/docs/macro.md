@@ -41,11 +41,11 @@ node src/cli.ts book.settings.json
 
 ## 內建的 macro
 
-兩個都需要剛好一個來源，它不能有 hypothesis，而且最外層是蘊涵。`imp` 是蘊涵的 symbol。
+兩個都需要剛好一個來源，它的結論最外層是蘊涵。`imp` 是蘊涵的 symbol。
 
 ### inference
 
-`⊢ A → B` 變成 `A ⊢ B`，變數不變。`mp` 是 modus ponens，兩個 hypotheses 依序是 `A` 和 `A → B`。
+把結論的前項移到 hypotheses 的最後：`⊢ A → B` 變成 `A ⊢ B`，變數不變。`mp` 是 modus ponens，兩個 hypotheses 依序是 `A` 和 `A → B`。
 
 ```text
 axiom ax-1() {} = imp ph (imp ps ph);
@@ -58,9 +58,24 @@ theorem a1i() { ph } = imp ps ph: by {
 }
 ```
 
+來源可以有 hypotheses，會照原本的順序保留，例如 `H ⊢ A → B` 變成 `H, A ⊢ B`。所以由 `inference` 產生的定理，結論仍然是蘊涵時可以再用一次：
+
+```text
+derive a2i = inference ax-2;
+derive a2ii = inference a2i;
+
+// 等同於
+theorem a2ii() { imp ph (imp ps ch), imp ph ps } = imp ph ch: by {
+  0: a2i !0;
+  qed: ax-mp !1 @0;
+}
+```
+
+一次只移動最外層的一個前項。
+
 ### deduction
 
-`⊢ A → B` 變成 `φ → A' ⊢ φ → B'`，也就是兩邊都加上同樣的前提。`syl` 是三段論，兩個 hypotheses 依序是 `A → B` 和 `B → C`。
+`⊢ A → B` 變成 `φ → A' ⊢ φ → B'`，也就是兩邊都加上同樣的前提。來源不能有 hypothesis。`syl` 是三段論，兩個 hypotheses 依序是 `A → B` 和 `B → C`。
 
 `A'` 和 `B'` 是把來源的變數依 `variables` 往後移一個，空出來的第一個就是 `φ`：
 
